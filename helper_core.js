@@ -1,0 +1,174 @@
+/**
+ * Institutional Trading Terminal // Phone helper, part 2: what it does
+ *
+ * Runs in your own Google account (Google Apps Script), wakes up every five minutes and sends what is due as a push message to your phone. It works while your computer is off.
+ * The few lines that you pasted there load this file from your website, so after an update there is nothing to paste again.
+ *
+ * It can do two things: ask web addresses, and wake itself up. It cannot see your mail, your files or your calendar.
+ * What it keeps, inside the script itself: the address of your phone, your choice of messages, the settings your plan needs, and the practice of the AI Pilot. No password and no key of a broker.
+ *
+ * Once a day, after the daily close (00:00 UTC), it reads the day candles and works out what comes: the steps of your plan, the trades of the AI Pilot, the news of the next days.
+ * It runs the same files as the website for that, in a page that nobody sees. So it comes to the same results and says them in the same words.
+ */
+var TerminalHelper = (function () {
+  'use strict';
+  const MIN = 6e4, HOUR = 36e5, DAY = 864e5, VERSION = 1, STALE = 48 * HOUR, box = PropertiesService.getScriptProperties();
+  const FILES = ['ict_engine', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'night_plan', 'night_shift', 'playbook', 'my_plan', 'mind_day', 'pilot_core', 'pilot_data', 'pilot', 'alert_words'];
+  let SITE = '', WORD = '', clock = null, all = {};
+
+  /* ============================================================ the notes. One note may be 9 KB long, so a longer one is cut into pieces */
+  const PIECE = 8000, plain = (s) => s.replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`), open = () => { all = box.getProperties() || {}; };
+  function put(name, v) { const s = plain(JSON.stringify(v)), n = Math.ceil(s.length / PIECE), o = {}; for (let i = 0; i < n; i++) o[`${name}.${i}`] = s.slice(i * PIECE, (i + 1) * PIECE); o[name] = String(n); if (Object.keys(o).every((k) => all[k] === o[k])) return; box.setProperties(o, false); Object.assign(all, o); for (let i = n; all[`${name}.${i}`] != null; i++) { box.deleteProperty(`${name}.${i}`); delete all[`${name}.${i}`]; } }
+  function get(name, d) { const n = +all[name] || 0; if (!n) return d; let s = ''; for (let i = 0; i < n; i++) s += all[`${name}.${i}`] || ''; try { return JSON.parse(s); } catch (_) { return d; } }
+  const line = (k, v) => { v = String(v); if (all[k] !== v) { box.setProperty(k, v); all[k] = v; } };
+
+  /* ============================================================ keys. Google has no random bytes, so they are mixed from its random names */
+  let turn = 0; const random = (n) => { let o = []; while (o.length < n) o = o.concat(PushLetter.sha(PushLetter.text(`${Utilities.getUuid()}${Utilities.getUuid()}${Date.now()}|${turn++}`))); return o.slice(0, n); };
+  function mine() { if (!all.key) line('key', PushLetter.to64(PushLetter.from64(PushLetter.to64(random(32))))); return all.key; }
+  function pub() { const d = mine(); if (!all.pub || all.pubOf !== d) { line('pub', PushLetter.to64(PushLetter.pub(PushLetter.hex(PushLetter.from64(d))))); line('pubOf', d); } return all.pub; }
+
+  /* ============================================================ the wall clock of the person, from a table that the page sent: [from when, how far from UTC] */
+  const shift = (table, t) => { const l = table || []; let v = l.length ? l[0][1] : 0; for (const [from, off] of l) if (t >= from) v = off; return v; };
+  function parts(S, t) { const l = t + shift(S.zones && S.zones[S.tz], t); return { day: Math.floor(l / DAY), wd: (((Math.floor(l / DAY) + 4) % 7) + 7) % 7, mins: Math.floor((l - Math.floor(l / DAY) * DAY) / MIN) }; }
+  const mins = (s) => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function hush(S, t) { const p = S.prefs; if (!p.quiet) return false; const m = parts(S, t).mins, a = mins(p.from), b = mins(p.to); return a === b ? false : a < b ? m >= a && m < b : m >= a || m < b; }
+  /* the next moment at which the wall clock shows this time, Monday to Friday */
+  function nextAt(S, t, at, week = true) { const m = mins(at); for (let d = 0; d < 9; d++) { const p = parts(S, t + d * DAY), x = t + d * DAY + (m - p.mins) * MIN, y = Math.floor(x / MIN) * MIN; if (y > t && !(week && (parts(S, y).wd === 0 || parts(S, y).wd === 6))) return y; } return t + DAY; }
+
+  /* ============================================================ a page that nobody sees: the files of the website, a memory with your settings, and nothing to draw on */
+  function terminal(S) {
+    const texts = UrlFetchApp.fetchAll(FILES.map((f) => ({ url: `${SITE}${f}.js`, muteHttpExceptions: true }))).map((r, i) => { if (r.getResponseCode() !== 200) throw new Error(`the website did not answer (${FILES[i]}.js)`); return r.getContentText('UTF-8'); });
+    const none = () => undefined, nil = new Proxy(function () { /* nothing */ }, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () { /* empty */ } : k === 'then' ? undefined : k === 'length' ? 0 : k === 'toString' ? () => '' : nil), set: () => true, has: () => true, apply: () => nil, construct: () => nil, deleteProperty: () => true });
+    const store = { ...(S.store || {}) }, memory = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: none, length: 0 };
+    /* the clock of your computer: the time zone of Google's computer says nothing about you */
+    const zones = S.zones || {}, here = (t) => shift(zones.local, t); class Day extends Date { getTimezoneOffset() { return -here(this.getTime()) / MIN; } }
+    const FMT = Intl.DateTimeFormat, Zone = function (lang, o = {}) { const z = o.timeZone; if (!z || z === 'UTC' || !zones[z]) return new FMT(lang, o); return { format: (t) => new FMT(lang, { ...o, timeZone: 'UTC' }).format(+t + shift(zones[z], +t)), formatToParts(t) { const d = new Date(+t + shift(zones[z], +t)); return [['year', d.getUTCFullYear()], ['month', d.getUTCMonth() + 1], ['day', d.getUTCDate()], ['hour', d.getUTCHours()], ['minute', d.getUTCMinutes()], ['second', d.getUTCSeconds()]].map(([type, v]) => ({ type, value: String(v) })); }, resolvedOptions: () => ({ timeZone: z }) }; };
+    const words = Object.create(Intl); Object.defineProperty(words, 'DateTimeFormat', { value: Zone }); Object.defineProperty(words, 'NumberFormat', { value: Intl.NumberFormat });
+    const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', atob = (s) => { let o = '', n = 0, k = 0; for (const c of String(s).replace(/[=\s]/g, '')) { n = ((n << 6) | ABC.indexOf(c)) & 0xffffff; k += 6; if (k >= 8) { k -= 8; o += String.fromCharCode((n >> k) & 255); } } return o; };
+    const btoa = (s) => { let o = ''; for (let i = 0; i < s.length; i += 3) { const n = (s.charCodeAt(i) << 16) | ((s.charCodeAt(i + 1) || 0) << 8) | (s.charCodeAt(i + 2) || 0); o += ABC[n >> 18] + ABC[(n >> 12) & 63] + (i + 1 < s.length ? ABC[(n >> 6) & 63] : '=') + (i + 2 < s.length ? ABC[n & 63] : '='); } return o; };
+    const T = { Charts: { esc: (s) => String(s) }, TrackRecord: {}, SoundFX: { isMuted: () => true }, Panels: { toast: none }, addEventListener: none, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }), localStorage: memory, document: nil, performance: { now: () => 1e9 } }; T.window = T;
+    const give = { window: T, self: T, document: nil, localStorage: memory, sessionStorage: memory, navigator: { userAgent: '', language: 'en' }, location: { protocol: 'https:', hash: '', href: SITE, hostname: '', port: '', origin: '', pathname: '/' }, history: nil, addEventListener: none, removeEventListener: none, dispatchEvent: none, setTimeout: () => 0, clearTimeout: none, setInterval: () => 0, clearInterval: none, requestAnimationFrame: () => 0, cancelAnimationFrame: none, matchMedia: T.matchMedia, getComputedStyle: () => nil, performance: T.performance, fetch: () => Promise.reject(new Error('no page')), WebSocket: nil, BroadcastChannel: nil, AbortController: nil, Path2D: nil, ResizeObserver: nil, MutationObserver: nil, IntersectionObserver: nil, Image: nil, Audio: nil, Date: Day, Intl: words, atob, btoa, console: { log: none, warn: none, error: none, info: none }, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800 };
+    const keys = Object.keys(give), values = keys.map((k) => give[k]);
+    texts.forEach((code, i) => { try { (0, eval)(`(function (${keys.join(', ')}) {${code}\n})`)(...values); } catch (e) { throw new Error(`${FILES[i]}.js: ${e.message}`); } });
+    T.NightShift = { usual: S.usual || {}, useSize: !!S.useSize }; if (S.money >= 10) T.Playbook.my.money = S.money; T.memory = store; return T;
+  }
+  /* the day candles of some markets. One that does not answer is left out */
+  function candles(T, ids) {
+    const o = []; const l = ids.map((id) => ({ id, url: T.Feeds.dayLink(id), muteHttpExceptions: true })); for (let i = 0; i < l.length; i += 12) { const part = l.slice(i, i + 12); let r; try { r = UrlFetchApp.fetchAll(part.map(({ url, muteHttpExceptions }) => ({ url, muteHttpExceptions }))); } catch (_) { r = part.map((x) => { try { return UrlFetchApp.fetch(x.url, { muteHttpExceptions: true }); } catch (e) { return null; } }); }
+      part.forEach((x, k) => { try { if (r[k].getResponseCode() !== 200) return; const d = T.Feeds.dayBars(x.id, JSON.parse(r[k].getContentText())); if (d.length) o.push([x.id, d]); } catch (_) { /* no list */ } }); }
+    return o;
+  }
+
+  /* ============================================================ the work of the day, in three parts. If one of them fails, the others still count, and it is tried again */
+  const dayNo = (t) => Math.floor((t - 2.5 * MIN) / DAY), PLAN = ['QQQ', 'SPY', 'XAU/USD'];
+  function seat(T, bars, t) { let n = 0; for (const [id, d] of bars) if (PLAN.includes(id)) { const l = T.TrendEngine.mergeSundays(d); T.Feeds.quotes.set(id, { days: l, view: l, read: t, price: l[l.length - 1].close, at: t }); n++; } return n; }
+  const known = (B, l) => { const now = new Set(B); return l.filter((k) => !now.has(k)); };
+  const WORK = {
+    news(T, S, t) { put('news', T.AlertWords.groups(t, t + 9 * DAY, S.prefs).slice(0, 90)); },
+    plan(T, S, t, bars) { if (seat(T, bars, t) < 3) throw new Error('the price list did not answer'); put('plan', T.AlertWords.steps(t, t + 27 * HOUR)); line('planAt', t); },
+    pilot(T, S, t, bars, inside) {
+      const saved = get('pilot', null); if (saved) T.localStorage.setItem('ict_v6_pilot', saved.s); T.Pilot.quick(bars, inside); const s = T.memory.ict_v6_pilot, Z = T.Pilot.S, W = T.AlertWords, l = [...Z.live, ...Z.done.slice(-60)], ins = l.filter((q) => q.t && q.en), outs = l.filter((q) => q.x != null), m = get('told', null);
+      put('pilot', { s, at: t, day: Z.day, open: Z.live.filter((q) => q.x == null).length, wait: Z.live.filter((q) => !q.en).length }); if (!m) { put('told', { in: ins.map(W.code), out: outs.map(W.code) }); return; }
+      const a = ins.filter((q) => !m.in.includes(W.code(q)) && t - q.t < 36 * HOUR), b = outs.filter((q) => !m.out.includes(W.code(q)) && t - (q.end || 0) < 48 * HOUR), mail = get('mail', []); if (a.length) mail.push({ at: t, until: t + 12 * HOUR, m: W.pilotIn(a) }); if (b.length) mail.push({ at: t, until: t + 24 * HOUR, m: W.pilotOut(b, S.base || 5000) });
+      put('told', { in: [...known(ins.map(W.code), m.in), ...ins.map(W.code)].slice(-200), out: [...known(outs.map(W.code), m.out), ...outs.map(W.code)].slice(-200) }); if (a.length || b.length) put('mail', mail.slice(-12));
+    }
+  };
+  const wants = (S, k) => { const o = S.prefs.on; return k === 'news' ? o.news[1] || o.day[1] : k === 'plan' ? o.plan[1] || o.day[1] : o.bot[1]; };
+  /* a step that was not certain when the day was read: the prices are read once more, just before its time */
+  const unsure = (t) => get('plan', []).some((x) => x.open && t > x.at - 9 * MIN && t < x.until && (+all.planAt || 0) < x.at - 9 * MIN);
+  function due(S, k, t) { const w = get('work', {})[k] || {}; return !!wants(S, k) && !!(S.store || k === 'news') && t >= (w.again || 0) && (!(w.day >= dayNo(t)) || (k !== 'pilot' && (w.of || 0) < (S.changed || 0)) || (k === 'plan' && unsure(t))); }
+  /* the running practice trades are looked at every hour, those that wait for the first price of their market every twenty minutes */
+  function pulse(S, t) { const p = get('pilot', null); return !!(p && S.prefs.on.bot[1] && p.open && p.day / DAY === dayNo(t) && t - p.at >= (p.wait ? 20 : 60) * MIN && t >= (get('work', {}).pulse || 0)); }
+  function study(S, t) {
+    const todo = ['news', 'plan', 'pilot'].filter((k) => due(S, k, t)), look = !todo.includes('pilot') && pulse(S, t); if (!todo.length && !look) return; const work = get('work', {}); let T = null, bars = null, stop = '';
+    try { T = terminal(S); const ids = new Set(todo.includes('plan') ? PLAN : []); if (todo.includes('pilot')) { T.PilotCore.MARKETS.forEach((m) => ids.add(m.id)); ids.add('DXY'); } else if (look) { const p = JSON.parse(get('pilot', { s: '{"live":[]}' }).s); p.live.filter((q) => q.x == null).forEach((q) => ids.add(q.id)); } bars = ids.size ? candles(T, [...ids]) : []; } catch (e) { stop = e.message; }
+    for (const k of look ? [...todo, 'look'] : todo) { const w = work[k] || {}; try { if (stop) throw new Error(stop); if (k === 'look') { work.pulse = t + 15 * MIN; WORK.pilot(T, S, t, bars, true); } else { WORK[k](T, S, t, bars); work[k] = { day: dayNo(t), of: S.changed || 0, at: t }; } } catch (e) { if (k === 'look') { work.pulse = t + 30 * MIN; continue; } const n = (w.n || 0) + 1; work[k] = { ...w, n, again: t + Math.min(180, 4 * 2 ** n) * MIN, err: String((e && e.message) || e).slice(0, 160), bad: t }; } }
+    put('work', work); return T;
+  }
+
+  /* ============================================================ sending */
+  const signed = (a) => a.map((v) => (v > 127 ? v - 256 : v)), size = (s) => unescape(encodeURIComponent(s)).length;
+  /* one letter may hold about 3,900 letters of text. The picture goes first, then the end of the text */
+  function pack(o) { let s = JSON.stringify(o); if (size(s) <= 3800) return s; if (o.a && (o.a.k === 'trade' || o.a.p)) { o = { ...o, a: { ...o.a, p: undefined, ...(o.a.k === 'trade' ? { l: undefined } : {}) } }; s = JSON.stringify(o); } while (size(s) > 3800 && o.b.length > 60) { o = { ...o, b: `${o.b.slice(0, Math.floor(o.b.length * 0.8))}\u2026` }; s = JSON.stringify(o); } return s; }
+  function post1(d, o, ttl) {
+    const L = PushLetter.letter({ endpoint: d.e, p256dh: d.p, auth: d.a }, pack(o), { priv: mine(), site: SITE, now: Date.now(), random, ttl, urgent: true });
+    const ask = (headers, payload) => { try { const r = UrlFetchApp.fetch(L.url, { method: 'post', headers, contentType: 'application/octet-stream', payload, muteHttpExceptions: true }); return [r.getResponseCode(), r.getContentText().slice(0, 120)]; } catch (e) { return [0, String((e && e.message) || e).slice(0, 120)]; } };
+    const bare = () => { const { TTL, Urgency, Authorization } = L.headers; return ask({ TTL, Urgency, Authorization }, ''); }; if (d.bare) return bare(); /* this phone could not read the words of a letter */
+    let r = ask(L.headers, signed(L.body)); if ((r[0] === 0 && /header|invalid|attribute/i.test(r[1])) || r[0] === 400 || r[0] === 415) { /* an empty letter still wakes the phone, and then it asks here for the words */ const b = bare(); if (b[0] >= 200 && b[0] < 300) return [b[0], 'empty']; r = [r[0], `${r[1]} / ${b[0]} ${b[1]}`]; } return r;
+  }
+  /* to every phone. Gives how many took it, and why not */
+  function send(m, t, quiet, only) {
+    const last = get('lasts', []).filter((x) => t - x.at < 6 * HOUR), l = get('devs', []), o = { n: Math.max(t, (last.length ? last[last.length - 1].n : 0) + 1) /* every message has its number, so a phone knows which ones it has shown */, t: m.title, b: m.text || '', to: m.to || '', k: (m.ks && m.ks[0]) || `m|${t}`, a: m.a || undefined, q: quiet ? 1 : undefined, at: t }; let ok = 0, why = ''; const miss = [], to = only ? [].concat(only) : null; put('lasts', [...last, { ...o, b: o.b.slice(0, 900), a: o.a ? { ...o.a, ...(o.a.k === 'trade' ? { l: undefined } : {}), p: undefined } : undefined, ...(to ? { d: to } : {}) }].slice(-5));
+    for (const d of l) { if (d.gone || (to && !to.includes(d.id))) continue; const r = post1(d, o, m.until ? Math.max(60, (m.until - t) / 1000) : 6 * 3600); if (r[0] >= 200 && r[0] < 300) { ok++; d.ok = t; delete d.bad; } else { why = r[0] === 404 || r[0] === 410 ? 'gone' : r[0] ? `${r[0]} ${r[1]}` : r[1] || 'no answer'; if (why === 'gone') d.gone = t; else { d.bad = why.slice(0, 120); miss.push(d.id); } } } put('devs', l); return { ok, why, miss };
+  }
+  const told = (ks) => { const s = get('sent', {}); return ks && ks.length ? ks.every((k) => s[k]) : false; };
+  function mark(ks, t) { if (!ks || !ks.length) return; const s = get('sent', {}); for (const k of ks) s[k] = t; const l = Object.entries(s); put('sent', l.length > 170 ? Object.fromEntries(l.sort((a, b) => b[1] - a[1]).slice(0, 120)) : s); }
+  function note(m, t, r) { const l = get('log', []); l.unshift({ t, k: m.kind, title: m.title, text: String(m.text || '').slice(0, 260), ok: r.ok, ...(r.ok ? {} : { why: r.why || 'no phone' }) }); put('log', l.slice(0, 14)); }
+  /* the phones that did not take a message for a moment: only they get it again */
+  const missing = (ks) => { const x = ks && ks.length ? get('left', {})[ks[0]] : null; return x ? x.ids : null; }, leave = (ks, ids, t) => { if (!ks || !ks.length) return; const l = Object.fromEntries(Object.entries(get('left', {})).filter(([k, x]) => k !== ks[0] && t - x.at < DAY)); if (ids && ids.length) l[ks[0]] = { at: t, ids }; put('left', l); };
+  /* done: now or before. again: a phone was not reached, so once more in a few minutes. wait: you are at the computer and want it only when you are away. The terminal says what it has shown there, and what nobody saw comes to the phone as soon as you have left */
+  const AWAY = 3.5 * MIN; function tell(S, m, t, late) {
+    const only = missing(m.ks), was = told(m.ks); if (was && !only) return 'done'; if (m.until && t > m.until) { leave(m.ks, null, t); mark(m.ks, t); return 'done'; } if (!was && S.prefs.phoneWhen === 'away' && t - (+all.here || 0) < AWAY) return 'wait';
+    const r = send(m, t, hush(S, t), only), again = r.miss.length > 0 && !late; if (r.ok || !again) { if (!was) note(m, t, r); mark(m.ks, t); } if (again || only) leave(m.ks, again ? r.miss : null, t); return again ? 'again' : 'done';
+  }
+
+  /* ============================================================ one round: what is due goes out, and then it says when something comes next */
+  const phones = () => get('devs', []).filter((d) => !d.gone), before = (p) => String(p.before).split(',').map(Number).filter((x) => x > 0).sort((a, b) => b - a);
+  function round(t) {
+    const S = get('set', null); if (!S || !phones().length) return [t + DAY, Infinity]; let T = study(S, t); const on = S.prefs.on, next = [], work1 = [], soon = (x) => { if (x > t) next.push(x); }, late = (x) => work1.push(Math.max(x, t + MIN) + 330e3), tries = get('tries', {});
+    const go = (m) => { const k = (m.ks && m.ks[0]) || m.title, n = (tries[k] || 0) + 1, r = tell(S, m, t, n > 5); if (r === 'wait') soon((+all.here || 0) + AWAY + 1000); else if (r === 'done') delete tries[k]; else { tries[k] = n; soon(t + 3 * MIN * n); } };
+    if (on.news[1]) for (const g of get('news', [])) { if (g.ts < t + MIN / 2) continue; const k = before(S.prefs), left = (g.ts - t) / MIN, m = k.filter((x) => left <= x + 0.3).pop(); if (m != null) { const n = Math.max(1, Math.round(left)); go({ kind: 'news', ks: [`news|${g.ts}|${m}`], to: '#floor', until: g.ts, title: `In ${n === 1 ? '1 minute' : n % 60 === 0 ? (n === 60 ? '1 hour' : `${n / 60} hours`) : `${n} minutes`}: ${g.what}`, text: g.text, a: { ...g.a, m: n } }); } for (const x of k) soon(g.ts - x * MIN); }
+    if (on.plan[1]) for (const x of get('plan', [])) { if (x.at > t) { soon(x.at); if (x.open) soon(x.at - 8 * MIN); } else if (t <= x.until) go({ ...x.m, until: x.until }); }
+    const mail = get('mail', []), rest = []; for (const x of mail) { if (t > x.until) continue; const o = on[x.m.kind]; if (!o || o[1]) go({ ...x.m, until: x.until }); if (!told(x.m.ks) || missing(x.m.ks)) rest.push(x); } if (mail.length !== rest.length) put('mail', rest);
+    if (on.day[1] && S.store) { const p = parts(S, t), m = mins(S.prefs.at), k = `day|${p.day}`; if (p.wd > 0 && p.wd < 6 && p.mins > m && p.mins < m + 120 && (!told([k]) || missing([k]))) { try { if (!T) T = terminal(S); const q = T.Feeds.quotes.get('QQQ'); if (!q || !q.days) seat(T, candles(T, PLAN), t); const b = get('pilot', null); go({ ...T.AlertWords.brief(t, S.prefs, b && b.open ? `The AI Pilot has ${b.open} practice trade${b.open === 1 ? '' : 's'} open.` : ''), until: t + 3 * HOUR }); } catch (e) { soon(t + 10 * MIN); } } /* one minute after the page, which also knows what you earned yesterday */ soon(nextAt(S, t - MIN, S.prefs.at) + MIN); }
+    put('tries', tries); const w = get('work', {}), b = get('pilot', null); for (const k of ['news', 'plan', 'pilot']) if (wants(S, k) && (S.store || k === 'news')) late(Math.max((w[k] && w[k].again) || 0, w[k] && w[k].day >= dayNo(t) ? (dayNo(t) + 1) * DAY + 2.5 * MIN : 0)); if (b && b.open && on.bot[1]) late(Math.max(b.at + (b.wait ? 20 : 60) * MIN, w.pulse || 0));
+    return [next.length ? Math.min(...next) : t + 6 * HOUR, work1.length ? Math.min(...work1) : Infinity];
+  }
+  /* Google wakes it up every five minutes, but not to the second. Is something due before the next time, it waits for the right moment. It may work 90 minutes a day, so the waiting has a limit */
+  function tick() {
+    const end = Date.now() + 5 * MIN; for (let i = 0; i < 6; i++) {
+      const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return { ok: true }; let next = 0; try { open(); const r = round(Date.now()); next = r[0]; line('next', Math.min(...r)); line('beat', Date.now()); } finally { lock.releaseLock(); }
+      const t = Date.now(), rest = next - t, day = Math.floor(t / DAY), slept = all.slept && all.slept.split('|')[0] === String(day) ? +all.slept.split('|')[1] : 0; if (rest > 285e3 || t + rest + 25e3 > end || slept > 45 * MIN) break; if (rest > 0) { line('slept', `${day}|${slept + rest}`); Utilities.sleep(rest + 200); }
+    } return { ok: true };
+  }
+
+  /* ============================================================ what the terminal and the phone may ask. Every question carries the secret word */
+  function state() { const S = get('set', null), w = get('work', {}), t = Date.now(), p = get('pilot', null); return { ok: true, v: VERSION, now: t, pub: pub(), devs: get('devs', []).map(({ id, n, at, ok, gone, bad, bare }) => ({ id, n, at, ok, gone, bad, bare })), prefs: S ? S.prefs : null, stamp: S ? S.stamp : 0, main: S ? S.main || '' : '', work: Object.fromEntries(['news', 'plan', 'pilot'].filter((k) => w[k]).map((k) => [k, { at: w[k].at || 0, err: w[k].err && (w[k].bad || 0) > (w[k].at || 0) ? w[k].err : '' }])), beat: +all.beat || 0, next: +all.next || 0, plan: get('plan', []).filter((x) => x.at > t - HOUR).map((x) => [x.at, x.m.title]), news: get('news', []).filter((x) => x.ts > t).slice(0, 4).map((x) => [x.ts, x.what]), practice: p ? { at: p.at, day: p.day, open: p.open } : null, log: get('log', []) }; }
+  const wake = () => line('next', 0), okPrefs = (p) => p && p.on && ['news', 'bot', 'plan', 'day'].every((k) => Array.isArray(p.on[k]));
+  const first = (d, note1) => { const m = { kind: 'test', title: 'Your phone is connected.', text: 'The terminal writes to you here from now on. Tap to open it.', to: '#floor', a: { k: 'hello', n: d.n } }, r = send(m, Date.now(), false, d.id); if (note1) note(m, Date.now(), r); return r; };
+  const DO = {
+    hello(j) { pub(); if (clock) { if (j.again) clock(true); clock(); } return state(); },
+    state,
+    /* everything the page knows: your choice of messages, and the settings of the plan. From a phone only the choice comes */
+    set(j) {
+      const old = get('set', null), S = { ...(old || {}) }, main = !!j.store && (!S.main || S.main === j.me || !!j.take); if (okPrefs(j.prefs) && !(old && old.stamp > j.stamp)) Object.assign(S, { prefs: j.prefs, stamp: j.stamp || Date.now() }); if (!S.prefs) return { ok: false, say: 'The settings did not arrive.' };
+      if (main) Object.assign(S, { main: j.me || '', store: j.store, zones: j.zones, tz: j.tz, usual: j.usual, useSize: j.useSize, money: j.money, base: j.base }); const needs = (o) => JSON.stringify([o.store, o.zones, o.tz, o.usual, o.useSize, o.money, o.prefs.who, o.prefs.med, wants(o, 'news'), wants(o, 'plan'), wants(o, 'bot')]); if (!old || JSON.stringify(old) !== JSON.stringify(S)) { if (!old || needs(old) !== needs(S)) S.changed = Date.now(); put('set', S); const w = get('work', {}); for (const k of ['news', 'plan', 'pilot']) if (w[k]) { delete w[k].again; w[k].n = 0; } put('work', w); wake(); }
+      /* the steps the page has worked out itself. They help when Google's computers get no prices */
+      if (main && Array.isArray(j.plan) && j.planAt > (+all.planAt || 0)) { put('plan', j.plan.slice(0, 8)); line('planAt', j.planAt); wake(); } return state();
+    },
+    add(j) {
+      const d = j.dev; if (!d || !/^https:\/\//.test(d.e || '') || !d.p || !d.a) return { ok: false, say: 'The address of the phone is missing.' }; const devs = get('devs', []), was = devs.find((x) => x.e === d.e || (j.old && x.e === j.old) || (j.still && j.id && x.id === j.id)); if (j.still && !was) return { ok: false, no: 'removed', say: 'This phone was removed. Open the link on it again.' }; /* only a person connects a phone, it does not come back by itself */
+      const l = devs.filter((x) => x !== was && x.e !== d.e && !(x.gone && Date.now() - x.gone > 30 * DAY)), n = { id: was ? was.id : PushLetter.to64(random(6)), n: String(d.n || (was && was.n) || 'Phone').slice(0, 40), e: d.e, p: d.p, a: d.a, at: was && j.still ? was.at : Date.now(), ...(was && j.still && was.bare ? { bare: 1 } : {}) }; /* when it was connected, by hand */
+      put('devs', [...l, n].slice(-6)); if (clock) clock(); wake(); const r = j.still ? null : first(n, true); return { ...state(), id: n.id, sent: r };
+    },
+    /* the first letter did not reach the phone in a form that it can read. From now on its letters have no words, and it asks here for them */
+    bare(j) { const l = get('devs', []), d = l.find((x) => x.id === j.id); if (!d) return { ok: false, say: 'This phone is not connected.' }; if (j.off) { if (d.bare) { delete d.bare; put('devs', l); } return { ok: true }; } d.bare = 1; delete d.gone; put('devs', l); const r = first(d, false); return { ...state(), sent: r }; },
+    drop(j) { put('devs', get('devs', []).filter((d) => d.id !== j.id)); return state(); },
+    tell(j) { const S = get('set', null), m = j.m; if (!S || !m || !m.title) return { ok: false, say: 'Nothing to send.' }; if (told(m.ks)) return { ok: true, twice: true }; const o = S.prefs.on[m.kind]; if (o && !o[1]) return { ok: true, off: true }; /* it was switched off on the phone, and the terminal does not know it yet */
+      const t = Date.now(), r = send(m, t, hush(S, t)), again = r.miss.length > 0 && !!(m.ks && m.ks.length); if (again) { leave(m.ks, r.miss, t); put('mail', [...get('mail', []), { at: t, until: Math.min(m.until || Infinity, t + HOUR), m }].slice(-12)); wake(); } if (r.ok || again) mark(m.ks, t); note(m, t, r); return { ok: r.ok > 0 || again, sent: r, say: r.ok || again ? '' : r.why };
+    },
+    test(j) { const t = Date.now(), r = send(j.m, t, false, j.id); note({ ...j.m, kind: 'test' }, t, r); return { ...state(), sent: r }; },
+    here(j) { line('here', Date.now()); if (Array.isArray(j.ks)) mark(j.ks.slice(0, 20).map(String), Date.now()); return { ok: true }; },
+    /* the practice of the AI Pilot as the page knows it. The newer one counts, and what happened before is not told */
+    pilot(j) { const p = get('pilot', null), Z = j.s && JSON.parse(j.s); if (!Z || (p && p.day > Z.day)) return { ok: true, kept: true }; put('pilot', { s: j.s, at: Date.now(), day: Z.day, open: Z.live.filter((q) => q.x == null).length, wait: Z.live.filter((q) => !q.en).length }); const code = (q) => `${q.id}|${q.way}|${q.d}`, l = [...Z.live, ...Z.done.slice(-60)], m = get('told', { in: [], out: [] }), more = (a, b) => [...known(a, b), ...a].slice(-200); put('told', { in: more(m.in, l.filter((q) => q.t && q.en).map(code)), out: more(m.out, l.filter((q) => q.x != null).map(code)) }); wake(); return { ok: true }; },
+    last(j) { const d = get('devs', []).find((x) => x.id === j.id), mine = get('lasts', []).filter((x) => !d || ((!x.d || x.d.includes(d.id)) && x.at >= d.at)) /* nothing from before it was connected */, hi = (x) => x.a && x.a.k === 'hello', l = mine.filter((x, i) => !(hi(x) && mine.slice(i + 1).some(hi))); /* the greeting once */ return { ok: true, m: l[l.length - 1] || null, l }; },
+    /* everything at once, so that you see whether it works from Google's computers */
+    work() { line('next', Math.min(...round(Date.now()))); return state(); },
+    bye() { for (const k of Object.keys(all)) if (!/^code/.test(k)) box.deleteProperty(k); if (clock) clock(true); return { ok: true }; }
+  };
+  function post(text) {
+    let j = null; try { j = JSON.parse(text); } catch (_) { return { ok: false, say: 'This question was not readable.' }; } if (!j || j.k !== WORD) return { ok: false, no: 'word', say: 'The secret word is wrong.' }; if (!Object.prototype.hasOwnProperty.call(DO, j.do)) return { ok: false, no: 'do', say: 'The helper does not know this.' };
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return { ok: false, no: 'busy', say: 'The helper is busy. Try it again in a moment.' }; try { open(); return DO[j.do](j); } finally { lock.releaseLock(); }
+  }
+  return { start(site, word, c) { SITE = site; WORD = word; clock = c; return this; }, tick, post, VERSION, STALE, terminal, candles, inside: { round, state, get, put, open, parts, nextAt, shift } };
+})();

@@ -1,6 +1,6 @@
 /**
  * Institutional Trading Terminal // Trade Ledger
- * What your own demo trades say: results, the balance day by day, the best and worst hours, markets and models, every trade as a list,
+ * What your own demo trades say: results, the balance, every day as a calendar (day_book.js), the best and worst hours, markets and models, every trade as a list,
  * your written plan (blueprint.js), a journal page for every finished trade, and five gauges that fill up only when real proof is
  * there. All numbers come from account.js.
  */
@@ -14,6 +14,7 @@ window.Ledger = (function () {
   function build(h) {
     h.innerHTML = `<header class="page-head"><h1>Trade Ledger</h1><p>Your demo trades, counted honestly: every fee is in, no bad day is left out.</p></header>
       <div class="cards"><section class="card" aria-label="Results"><div class="figs" id="ldFigs"></div><div class="chart gap-chart" id="ldCurve"></div></section>
+      <section class="card" aria-labelledby="ld-d" id="ldDays"></section>
       <section class="card" aria-labelledby="ld-b" id="ldPlan"></section>
       <section class="card c7" aria-labelledby="ld-j"><h2 id="ld-j">Journal <small id="ldJn"></small></h2><div class="gap-chart" id="ldPage"></div></section>
       <section class="card c5" aria-label="What the journal says" id="ldFeel"></section>
@@ -36,11 +37,11 @@ window.Ledger = (function () {
     });
     /* half-written pages survive a new trade, another page and another room */
     h.addEventListener('input', (e) => { const f = e.target.closest('#ldForm'); if (!f) return; const d = new FormData(f); S.page = +f.dataset.id; S.draft[S.page] = { f: d.get('f') || '', n: d.get('n'), l: d.get('l') }; });
-    window.Blueprint.mount(q('#ldPlan'));
+    window.Blueprint.mount(q('#ldPlan')); window.DayBook.mount(q('#ldDays'));
     h.addEventListener('change', (e) => { const k = e.target.dataset.f; if (k) { S[k] = e.target.value; S.more = 25; list(); } });
   }
   const toPage = (id = '#ld-j') => { const el = q(id); if (el) scrollTo({ top: el.getBoundingClientRect().top + scrollY - (($('.top') || {}).offsetHeight || 0) - 24, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); };
-  document.addEventListener('click', (e) => { const l = e.target.closest('a[data-journal], a[data-blueprint]'); if (!l) return; const id = l.dataset.journal != null ? '#ld-j' : '#ld-b'; S.page = +l.dataset.journal || 0; if (open()) { paint(); toPage(id); } else S.jump = id; });
+  document.addEventListener('click', (e) => { const l = e.target.closest('a[data-journal], a[data-blueprint], a[data-daybook]'); if (!l) return; const id = l.dataset.journal != null ? '#ld-j' : l.dataset.daybook != null ? '#ld-d' : '#ld-b'; S.page = +l.dataset.journal || 0; if (open()) { paint(); toPage(id); } else S.jump = id; });
   /* the journal page of one trade, from anywhere */
   function write(id) { S.page = id; if (open()) { paint(); toPage(); } else { S.jump = '#ld-j'; location.hash = '#ledger'; } }
   /* close or cancel at a fresh price of that market; the message about it comes from app.js, as everywhere */
@@ -110,9 +111,9 @@ window.Ledger = (function () {
     put(q('#ldList'), l.length ? `<table class="list t-list"><thead><tr><th>Opened</th><th>Market</th><th>Side</th><th>Model</th><th>Entry</th><th>Exit</th><th>Result</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${l.slice(0, S.more).map((t) => { const m = F.market(a.idOf(t)), r = a.rOf(t), gone = t.status === 'CANCELLED', wait = t.status === 'WAITING'; return `<tr data-id="${t.id}" data-story="demo:${t.id}" tabindex="0"><td>${when(t.openedAt || t.placedAt)}</td><td>${esc(name(t))}<small>${by(t)}</small></td><td class="${t.side === 'BULL' ? 'up' : 'down'}">${t.side === 'BULL' ? 'Buy' : 'Sell'}${t.lots ? `<small>${t.lots.toFixed(2)} lots</small>` : ''}</td><td>${esc(t.model || (t.v === 5 ? '' : t.note) || '')}${t.note && t.v === 5 ? `<small title="${esc(t.note)}">${esc(t.note)}</small>` : ''}</td><td>${m ? A.price(t.entry, m) : t.entry}</td><td>${t.exitPrice ? (m ? A.price(t.exitPrice, m) : t.exitPrice) : ''}</td><td class="${gone || wait ? '' : sign(t.pnl)}">${gone || wait ? `<small>${how(t)}</small>` : `<b>${A.usd(t.pnl || 0, true)}</b><small>${r2(r)}, ${how(t).toLowerCase()}</small>`}</td><td><button type="button" class="btn small line" data-story="demo:${t.id}">Why?</button>${a.active(t) ? `<button type="button" class="btn small" data-close="${t.id}">${wait ? 'Cancel' : 'Close'}</button>` : t.v === 5 && by(t) === 'You' && !gone ? `<button type="button" class="btn small line" data-page="${t.id}">${t.j ? 'Read' : 'Write'}</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : `<p class="empty">${all.length ? 'No trade fits this filter.' : 'Your first demo trade will appear here.'}</p>`); q('#ldMore').hidden = l.length <= S.more;
   }
   function tools() { const a = X(); put(q('#ldTools'), `<button type="button" class="btn sun" data-l="save">${A.ico('down')}Save a backup file</button><button type="button" class="btn" data-l="open">${A.ico('up')}Open a backup file</button>${a.list.length ? `<button type="button" class="btn" data-l="csv">${A.ico('down')}Trades for Excel</button>` : ''}<button type="button" class="btn line" data-l="reset">Start a fresh account</button>${a.canUndoReset() ? '<button type="button" class="btn line" data-l="undo">Bring the old account back</button>' : ''}`); }
-  function paint() { const x = X().stats(); figures(x); curve(x); window.Blueprint.paint(); journal(); tower(); hours(x); groups(x); list(); tools(); }
+  function paint() { const x = X().stats(); figures(x); curve(x); window.DayBook.paint(); window.Blueprint.paint(); journal(); tower(); hours(x); groups(x); list(); tools(); }
   function page(h) { if (!host) { host = h; build(h); } paint(); if (S.jump) { const id = S.jump; S.jump = false; setTimeout(() => toPage(id), 60); } }
   A.on('blueprint', () => { if (open()) journal(); }); A.on('minute', () => { if (open()) tower(); });
-  let wait = 0; A.on('account', (why) => { if (!open()) return; if (why === 'price') { if (!wait) wait = setTimeout(() => { wait = 0; if (open()) { figures(X().stats()); list(); } }, 1500); } else paint(); });
+  let wait = 0; A.on('account', (why) => { if (!open()) return; if (why === 'price') { if (!wait) wait = setTimeout(() => { wait = 0; if (open()) { figures(X().stats()); window.DayBook.paint(); list(); } }, 1500); } else paint(); });
   return { page, write };
 })();

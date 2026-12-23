@@ -18,7 +18,7 @@ window.PilotPage = (function () {
     host.innerHTML = `<header class="page-head"><h1>AI Pilot</h1><p id="apState" role="status"></p></header>
       <div class="ap-tabs" role="tablist" aria-label="AI Pilot">${TABS.map(([k, n]) => `<button type="button" role="tab" id="ap-t-${k}" aria-controls="ap-${k}" aria-selected="false" data-tab="${k}">${n}</button>`).join('')}</div>
       <div id="ap-today" role="tabpanel" aria-labelledby="ap-t-today" hidden><div class="cards">
-        <section class="card ap-main" aria-labelledby="ap-say"><div class="today"><div><h2 id="ap-say"></h2><p class="lead" id="apLead"></p></div><div class="ap-lv"><span id="apLvN">What it may do</span><div class="seg wide" role="group" aria-labelledby="apLvN" id="apLevel"><button type="button" data-level="watch">Watch</button><button type="button" data-level="practice">Practise</button><button type="button" data-level="trade">Trade the demo</button></div><p id="apLvSay"></p></div></div><div class="ap-picks" id="apPicks"></div><div class="ap-read" id="apRead" hidden></div></section>
+        <section class="card ap-main" aria-labelledby="ap-say"><div class="today"><div><h2 id="ap-say"></h2><p class="lead" id="apLead"></p></div><div class="ap-lv"><span id="apLvN">What it may do</span><div class="seg wide" role="group" aria-labelledby="apLvN" id="apLevel"><button type="button" data-level="watch">Watch</button><button type="button" data-level="practice">Practise</button><button type="button" data-level="trade">Trade the demo</button></div><p id="apLvSay"></p><button type="button" class="al-go" data-alerts>${A.ico('bell')}<span>Tell me when it trades</span></button></div></div><div class="ap-picks" id="apPicks"></div><div class="ap-read" id="apRead" hidden></div></section>
         <section class="card c8" aria-labelledby="ap-pr"><h2 id="ap-pr">Practice trades</h2><p class="lead" id="apPrSay"></p><div id="apOpen"></div></section>
         <section class="card c4" id="apDiary" aria-label="What it learned"></section>
         <section class="card" id="apPast" aria-labelledby="ap-pa" hidden><h2 id="ap-pa">Finished practice trades</h2><p class="lead">Every one keeps its story: why this entry, why the stop was there, what came out.</p><div id="apDone"></div></section>
@@ -157,7 +157,7 @@ window.PilotPage = (function () {
     const x = DATA.exam; return [
       ['Most of the profit came from coins.', `Without Bitcoin and the others it grew only ${(x.noCoins.grows * 100).toFixed(1)}% a year. We chose these coins knowing that they survived.`],
       ['It loses often, and for long.', `${Object.values(x.bot.years).filter((v) => v < 0).length} of ${Object.keys(x.bot.years).length} years ended with a loss, 2026 too. The deepest fall was ${(x.bot.fall * 100).toFixed(1)}%.`],
-      ['With the Daily Playbook it is more, not safer.', 'Both like the same markets, so both lost in 2008 and in 2022. Both together at full size grew about 13% a year in the test, with a fall of 26%.'],
+      ['With the day plan it is more, not safer.', 'Both like the same markets, so both lost in 2008 and in 2022. Both together at full size grew about 13% a year in the test, with a fall of 26%.'],
       ['The choice is what counts.', `Picking by chance from the same ideas grew ${(x.luck.grows * 100).toFixed(1)}% a year.`],
       ['The day ends at midnight UTC here.', 'In the exam it ended with the exchange, so the trades are not always the same ones.'],
       ['The past is not a promise.', 'That is why it trades only practice and demo money.']];

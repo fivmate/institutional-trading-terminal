@@ -44,7 +44,7 @@ window.Charts = (function () {
       const years = days / 365, step = [1, 2, 3, 5, 10].find((s) => years / s <= max) || 10;
       for (let y = Math.ceil((a.getUTCFullYear() + 0.01) / step) * step; Date.UTC(y, 0) <= t1; y += step) if (Date.UTC(y, 0) >= t0) out.push([Date.UTC(y, 0), String(y)]);
     } else if (days > 45) {
-      const step = [1, 2, 3, 6].find((s) => days / 30 / s <= max) || 6;
+      const step = [1, 2, 3, 6].find((s) => days / 30 / s <= (w < 420 ? w / 50 : max)) || 6; /* a phone has room for a short name every 50 points */
       for (let m = a.getUTCMonth() + 1, y = a.getUTCFullYear(); Date.UTC(y, m) <= t1; m++) { const d = new Date(Date.UTC(y, m)); if (d.getUTCMonth() % step === 0) out.push([+d, d.getUTCMonth() ? mon[d.getUTCMonth()] : String(d.getUTCFullYear())]); }
     } else {
       const step = Math.max(1, Math.ceil(days / max));
@@ -67,7 +67,7 @@ window.Charts = (function () {
   const path = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
 
   /**
-   * o: { times, series:[{name, values, cls, dash, area, glow: light under this line}], height, log, y:format, x:format, clock: the time of day for charts of a few hours, zero, glow: light under every line, bands:[[from,to]], bandName, refs:[{v,name}], label, pad }
+   * o: { times, series:[{name, values, cls, dash, area, glow: light under this line}], height, log, y:format, x:format, clock: the time of day for charts of a few hours, zero, glow: light under every line, bands:[[from,to]], bandName, refs:[{v,name}], range:{lo:[], hi:[], name}: the area between two lines, label, pad }
    */
   function line(el, o) {
     kept.set(el, () => line(el, o)); watch(el);
@@ -78,6 +78,7 @@ window.Charts = (function () {
     let lo = Infinity, hi = -Infinity;
     for (const s of o.series) for (const v of s.values) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
     for (const r of o.refs || []) { lo = Math.min(lo, r.v); hi = Math.max(hi, r.v); }
+    if (o.range) { for (const v of o.range.lo) lo = Math.min(lo, v); for (const v of o.range.hi) hi = Math.max(hi, v); }
     if (o.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
     if (hi === lo) { hi += Math.abs(hi) * 0.01 || 1; lo -= Math.abs(lo) * 0.01 || 1; }
     const f = o.log ? Math.log : (v) => v, pad = (f(hi) - f(lo)) * 0.05;
@@ -87,6 +88,7 @@ window.Charts = (function () {
     const xs = o.times.map(X);
     let g = '';
     for (const q of o.bands || []) { const x0 = Math.max(mL, X(q[0])), x1 = Math.min(mL + w, X(q[1])); if (x1 > x0) g += `<rect class="band${q[2] ? ' ' + q[2] : ''}" x="${px(x0)}" y="${mT}" width="${F3(Math.max(hair(), px(x1) - px(x0)))}" height="${h}"/>`; }
+    if (o.range) g += `<path class="range" d="${path(thin(xs, o.range.hi.map(Y), w))}${path(thin(xs, o.range.lo.map(Y), w).reverse()).replace('M', 'L')}Z"/>`;
     for (const v of ticks) g += `<line class="grid" x1="${mL}" x2="${mL + w}" y1="${mid(Y(v))}" y2="${mid(Y(v))}"/><text class="tick" x="${mL - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${esc(fy(v))}</text>`;
     for (const [t, name] of timeTicks(t0, t1, w, o.clock)) g += `<text class="tick" x="${X(t).toFixed(1)}" y="${H - 7}" text-anchor="middle">${name}</text>`;
     /* the name of a line stands where no curve runs through it: left or right, above or below */
@@ -102,10 +104,10 @@ window.Charts = (function () {
       if (s.area || o.glow || s.glow) { const base = (s.area ? Math.min(mT + h, Math.max(mT, Y(s.from ?? 0))) : mT + h).toFixed(1); g += `<path class="fill ${s.cls}${s.area ? '' : ' glow'}" d="${path(pts)}L${pts[pts.length - 1][0].toFixed(1)} ${base}L${pts[0][0].toFixed(1)} ${base}Z"/>`; }
       g += `<path class="ln ${s.cls}${s.dash ? ' dash' : ''}" d="${path(pts)}"/>`;
       const last = pts[pts.length - 1]; g += `<circle class="dot ${s.cls}" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4"/>`;
-      tags.push({ y: last[1], name: s.short || s.name, v: s.values[n - 1] });
+      let z = n - 1; while (z > 0 && !Number.isFinite(s.values[z])) z--; if (z > n - 1 - n * 0.06) tags.push({ y: last[1], name: s.short || s.name, v: s.values[z] }); /* a line that ends early has no name at the right edge */
     }
     if (ends) { tags.sort((p, q) => p.y - q.y); for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 42) tags[i].y = tags[i - 1].y + 42; const over = tags.length ? Math.max(0, tags[tags.length - 1].y - (mT + h)) : 0; for (const q of tags) g += `<text class="end" x="${mL + w + 12}" y="${(q.y - over).toFixed(1)}">${esc(q.name)}<tspan class="endv" x="${mL + w + 12}" dy="18">${esc(fy(q.v))}</tspan></text>`; }
-    const legend = o.series.length > 1 || (o.bands && o.bandName) ? `<div class="legend">${o.series.map((s) => `<span><i class="key ${s.cls}${s.dash ? ' dash' : ''}"></i>${esc(s.name)}</span>`).join('')}${o.bandName ? `<span><i class="key band"></i>${esc(o.bandName)}</span>` : ''}</div>` : '';
+    const legend = o.series.length > 1 || o.range || (o.bands && o.bandName) ? `<div class="legend">${o.series.map((s) => `<span><i class="key ${s.cls}${s.dash ? ' dash' : ''}"></i>${esc(s.name)}</span>`).join('')}${o.range ? `<span><i class="key range"></i>${esc(o.range.name)}</span>` : ''}${o.bandName ? `<span><i class="key band"></i>${esc(o.bandName)}</span>` : ''}</div>` : '';
     el.innerHTML = `${legend}<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" tabindex="0" aria-label="${esc(o.label || 'Chart')}">${g}<g class="cross" hidden><line y1="${mT}" y2="${mT + h}"/>${o.series.map((s) => `<circle r="4.5" class="dot ${s.cls}"/>`).join('')}</g></svg>`;
     const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), vl = cross.querySelector('line'), dots = [...cross.querySelectorAll('circle')];
     let at = n - 1;
@@ -114,7 +116,7 @@ window.Charts = (function () {
       vl.setAttribute('x1', mid(xs[at])); vl.setAttribute('x2', mid(xs[at]));
       o.series.forEach((s, k) => { const v = s.values[at]; dots[k].setAttribute('visibility', Number.isFinite(v) ? 'visible' : 'hidden'); if (Number.isFinite(v)) { dots[k].setAttribute('cx', xs[at]); dots[k].setAttribute('cy', Y(v)); } });
       const r = svg.getBoundingClientRect(), k = r.width / W;
-      showTip(`<b>${esc((o.x || dateText)(o.times[at]))}</b>${o.series.map((s) => (Number.isFinite(s.values[at]) ? `<div><i class="key ${s.cls}"></i><span>${esc(s.name)}</span><strong>${esc((o.tipY || fy)(s.values[at]))}</strong></div>` : '')).join('')}${o.more ? o.more(at) : ''}`, r.left + xs[at] * k, cy ?? r.top + r.height * 0.4);
+      showTip(`<b>${esc((o.x || dateText)(o.times[at]))}</b>${o.series.map((s) => (Number.isFinite(s.values[at]) ? `<div><i class="key ${s.cls}"></i><span>${esc(s.name)}</span><strong>${esc((o.tipY || fy)(s.values[at]))}</strong></div>` : '')).join('')}${o.range ? `<div><i class="key range"></i><span>${esc(o.range.name)}</span><strong>${esc(fy(o.range.lo[at]))} to ${esc(fy(o.range.hi[at]))}</strong></div>` : ''}${o.more ? o.more(at) : ''}`, r.left + xs[at] * k, cy ?? r.top + r.height * 0.4);
     };
     const off = () => { cross.setAttribute('visibility', 'hidden'); hideTip(); };
     const move = (e) => { const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) * W) / r.width; if (x < mL - 12 || x > mL + w + 12) return off(); let p = 0, q = n - 1; while (p < q) { const m = (p + q) >> 1; if (xs[m] < x) p = m + 1; else q = m; } if (p && x - xs[p - 1] < xs[p] - x) p--; show(p, e.clientX, e.clientY); };

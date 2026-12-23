@@ -41,7 +41,7 @@ window.Pilot = (function () {
   const good = (id, today) => { const r = rows.get(id), u = upto.get(id); return r && u < today ? r.filter((x) => x[0] < u) : r; };
   async function read(id, coin, rank = 3) {
     const at = dayOf(F.now()), old = rows.get(id), gap = old ? (at - old[old.length - 1][0]) / DAY : 999, limit = old && old.length > 300 && gap < 60 ? Math.ceil(gap) + 12 : 500, l = await F.candles(id, '1d', { limit, rank });
-    const raw = merge(l.map((b) => [dayOf(b.time), fr(b.open), fr(b.high), fr(b.low), fr(b.close)]), coin), fresh = limit < 500 ? raw.slice(2) : raw; if (!fresh.length) throw new Error('no candles'); rows.set(id, limit < 500 ? [...old.filter((r) => r[0] < fresh[0][0]), ...fresh] : fresh); upto.set(id, at); if (F.synced) when.set(id, F.now()); else when.delete(id);
+    const raw = lines(l, coin), fresh = limit < 500 ? raw.slice(2) : raw; if (!fresh.length) throw new Error('no candles'); rows.set(id, limit < 500 ? [...old.filter((r) => r[0] < fresh[0][0]), ...fresh] : fresh); upto.set(id, at); if (F.synced) when.set(id, F.now()); else when.delete(id);
   }
 
   /* ============================================================ what it remembers */
@@ -57,7 +57,8 @@ window.Pilot = (function () {
   const save = () => (trim(), A.write(KEY, { v: 1, from: DATA.last, day: S.day, cash: S.cash, n: S.B.n, w: C.pack(S.B.w), P: C.pack(C.half(S.B.P)), R: Object.fromEntries(Object.entries(S.R).map(([k, a]) => [k, a.map((v) => +v.toFixed(4))])), live: S.live.map(thin), done: S.done.map(thin), curve: S.curve.map(([t, v]) => [t, +v.toFixed(5)]), log: (S.log = S.log.slice(-90)), got: S.got || {}, deaf: S.deaf || {}, cut: S.cut || null, runs: S.runs || {} }));
 
   /* ============================================================ the study */
-  async function survey() { const today = dayOf(F.now()), ctx = C.around(new Map([...rows.keys()].map((id) => [id, good(id, today)])), today), M = new Map(), all = []; for (const m of C.MARKETS) { all.push(...C.one(m, rows.get(m.id), today, rateAt, ctx, M, upto.get(m.id), S && S.runs)); await A.wait(0); } C.align(M, today); W = { M, all, today, ctx }; }
+  function sense() { const today = dayOf(F.now()), ctx = C.around(new Map([...rows.keys()].map((id) => [id, good(id, today)])), today), M = new Map(), all = []; return { one(m) { all.push(...C.one(m, rows.get(m.id), today, rateAt, ctx, M, upto.get(m.id), S && S.runs)); }, end() { C.align(M, today); W = { M, all, today, ctx }; } }; }
+  async function survey() { const k = sense(); for (const m of C.MARKETS) { k.one(m); await A.wait(0); } k.end(); }
   const need = () => [...C.MARKETS, { id: 'DXY', c: 'fx' }], late = (t = dayOf(F.now())) => C.MARKETS.filter((m) => { const r = rows.get(m.id); return !r || !(upto.get(m.id) >= t) || t - r[r.length - 1][0] > 5 * DAY; }).map((m) => m.id);
   /* a clock that was ahead has made days that did not happen yet. They are taken back as soon as the right time is known */
   function clock() {
@@ -69,17 +70,26 @@ window.Pilot = (function () {
     const t = dayOf(F.now()), d = S.deaf || (S.deaf = {}); for (const m of C.MARKETS) if (read.has(m.id)) delete d[m.id]; else { d[m.id] = d[m.id] || [t, 0]; d[m.id][1]++; }
     S.live = S.live.filter((q) => { if (q.x != null) return true; const r = rows.get(q.id), z = r && r[r.length - 1], k = d[q.id]; if (!(k ? k[1] >= 5 && t - k[0] >= 12 * DAY : z && t - z[0] > 12 * DAY)) return true; if (!q.en) return false; Object.assign(q, { x: 0, end: z ? Math.max(z[0], q.t) : q.t, px: z ? z[4] : q.en, r: q.r || 0, stop: false, gone: true, open: false }); return true; });
   }
+  const begun1 = (read) => Math.max(0, ...['BTCUSDT', 'ETHUSDT'].filter((id) => read.has(id)).map((id) => rows.get(id)[rows.get(id).length - 1][0]));
+  function learn() { const res = C.catchUp(S, W, rateAt, A.bot.level !== 'watch'); if (!res.length) S.live.forEach((q) => C.follow(q, W, rateAt)); for (const x of res) S.log.push({ t: x.t, k: x.markets, e: x.ended, i: x.ideas, took: x.took.map((q) => [q.id, q.way]), won: x.won, lost: x.lost }); return res; }
+  const lines = (l, coin) => merge(l.map((b) => [dayOf(b.time), fr(b.open), fr(b.high), fr(b.low), fr(b.close)]), coin);
+  /* the whole study in one go, without a page: the phone helper in your Google account brings the candles of all markets with it, and the saved practice.
+     inside: only a look at the running trades, with the candles of their markets */
+  function quick(bars, inside = false) {
+    load(); const read = new Set(), today = dayOf(F.now()); for (const [id, l] of bars) { const r = lines(l, (C.of(id) || {}).c === 'crypto'); if (!r.length) continue; rows.set(id, r); upto.set(id, today); read.add(id); }
+    if (inside) { if (!read.size) throw new Error('no market answered'); } else { missing = late(); const day = begun1(read); if (day && day < today) throw new Error('the new day has not begun there'); if (missing.length > 24) throw new Error('too many markets did not answer'); bury(read); }
+    const k = sense(); for (const m of C.MARKETS) if (!inside || read.has(m.id)) k.one(m); k.end(); let res = []; if (inside) S.live.forEach((q) => { if (read.has(q.id)) C.follow(q, W, rateAt); }); else res = learn(); save(); return { res, missing: inside ? [] : missing };
+  }
   async function study() {
     if (busy || !A.lead) return false; clock(); const l = need(); busy = { i: 0, of: l.length, name: '', read: new Set() }; A.emit('mind', 'busy');
     try {
       let k = 0, got = 0, lost = 0; const hands = Array.from({ length: 3 }, async () => { while (k < l.length && (got || lost < 6)) { const m = l[k++]; for (let a = 0; a < 3; a++) try { await read(m.id, m.c === 'crypto'); got++; busy.read.add(m.id); break; } catch (_) { lost++; if (a < 2 && (got || lost < 6)) await A.wait(1500 * (a + 1)); } busy.i++; if (m.id !== 'DXY') busy.name = nameOf(m.id); A.emit('mind', 'busy'); } }); await Promise.all(hands);
       if (!got) throw new Error('no market answered'); missing = late();
       /* coins trade every day, so their newest candle knows the date. Is it older than the clock of the PC says, the clock is wrong */
-      const day = Math.max(0, ...['BTCUSDT', 'ETHUSDT'].filter((id) => busy.read.has(id)).map((id) => rows.get(id)[rows.get(id).length - 1][0])); if (day && day < dayOf(F.now())) throw new Error(F.synced ? 'the new day has not begun there' : 'clock');
+      const day = begun1(busy.read); if (day && day < dayOf(F.now())) throw new Error(F.synced ? 'the new day has not begun there' : 'clock');
       /* a few silent markets are no reason to wait. Are there many, it tries four more times and then works with those that answer */
       if (missing.length > (failed < 4 ? 6 : 24)) throw new Error('too many markets did not answer'); busy.learns = true; A.emit('mind', 'busy'); bury(busy.read); await survey();
-      const res = C.catchUp(S, W, rateAt, A.bot.level !== 'watch'); if (!res.length) S.live.forEach((q) => C.follow(q, W, rateAt));
-      for (const x of res) S.log.push({ t: x.t, k: x.markets, e: x.ended, i: x.ideas, took: x.took.map((q) => [q.id, q.way]), won: x.won, lost: x.lost }); failed = 0; retry = 0; why = ''; save(); keepRows(); look(); busy = null; A.emit('mind', res.length ? 'done' : 'ready', res); demo(); return true;
+      const res = learn(); failed = 0; retry = 0; why = ''; save(); keepRows(); look(); busy = null; A.emit('mind', res.length ? 'done' : 'ready', res); demo(); return true;
     } catch (e) { failed++; why = e.message; retry = F.now() + Math.min(30, 3 * 2 ** failed) * MIN; busy = null; console.warn('[pilot]', e.message); A.emit('mind', 'failed'); return false; }
   }
   /* what is new inside the day: planned trades get their opening price, a stop may be hit */
@@ -122,7 +132,7 @@ window.Pilot = (function () {
   let placing = false;
   async function demo() {
     if (placing || !A.lead || !W || !S) return; placing = true; try {
-      for (const d of A.account.list.filter((x) => x.rule && Object.hasOwn(C.WAYS, x.rule.way) && A.account.active(x))) {
+      for (const d of A.account.list.filter((x) => x.rule && C.WAYS[x.rule.way] && A.account.active(x))) {
         const id = A.account.idOf(d), m = W.M.get(id); if (!m || !E.marketOpen(F.now(), F.market(id).kind)) continue; const e = m.b.t.findIndex((t) => t >= dayOf(d.openedAt)); if (e < 0) continue;
         const T = C.run(m.b, { way: d.rule.way, side: d.side === 'BULL' ? 1 : -1, e, t: m.b.t[e], en: d.entry, risk: d.initRisk, sl: d.side === 'BULL' ? -Infinity : Infinity }, m.c, rateAt, m.part); if (T.x == null && !T.leave) continue; const p = await priceOf(id).catch(() => null); if (!p) continue; const was = d.note; d.note = [d.note, 'Its rule said: go out'].filter(Boolean).join(' '); if (A.account.close(d.id, p.price, p.at).error) d.note = was; else A.emit('mind', 'demo');
       }
@@ -151,5 +161,5 @@ window.Pilot = (function () {
   const records = () => Object.keys(GROUP).flatMap((g) => C.KEYS.map((way) => { const v = C.book.see(S.R, `${g}|${way}`), z = C.book.see(DATA.R, `${g}|${way}`); return { g, way, ...v, pass: C.passed(v), was: z, fresh: v.n - z.n }; })).filter((v) => v.n);
   function reset() { S = first(S && S.runs); save(); view = null; W = null; study(); }
 
-  return { start, study, take, put, look, glance, reasons, score, records, rNow, away, ids, last, reset, riskNow, grade, nameOf, WAY, GROUP, NOT, FAR, get S() { return S; }, get W() { return W; }, get view() { return view; }, get busy() { return busy; }, get failed() { return failed; }, get missing() { return missing; }, get begun() { return begun; }, get why() { return why; }, get due() { return due(); }, next: () => S.day + DAY + 2.5 * MIN, rows, readOn: (id) => when.get(id) ?? upto.get(id) };
+  return { start, study, quick, take, put, look, glance, reasons, score, records, rNow, away, ids, last, reset, riskNow, grade, nameOf, WAY, GROUP, NOT, FAR, get S() { return S; }, get W() { return W; }, get view() { return view; }, get busy() { return busy; }, get failed() { return failed; }, get missing() { return missing; }, get begun() { return begun; }, get why() { return why; }, get due() { return due(); }, next: () => S.day + DAY + 2.5 * MIN, rows, readOn: (id) => when.get(id) ?? upto.get(id) };
 })();

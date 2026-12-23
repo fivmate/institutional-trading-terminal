@@ -1,6 +1,6 @@
 /**
  * Institutional Trading Terminal // Track Record
- * Lab     : replays the Daily Playbook over 25 years of real daily prices (proof_data.js), fees included.
+ * Lab     : replays the day plan of the Daily Playbook over 25 years of real daily prices (proof_data.js), fees included.
  * page()  : builds the Track Record page.
  */
 (function (root) {
@@ -84,7 +84,7 @@
   ];
 
   const state = { market: 'ALL', rule: 'PLAY', size: 1, fee: 0.03, year: 0, table: false };
-  const RULES = { PLAY: 'Daily Playbook', TREND: 'Trend only', DIP: 'Dips only' };
+  const RULES = { PLAY: 'Day plan', TREND: 'Trend only', DIP: 'Dips only' };
   const pct = (v, d = 1) => `${v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(d)}%`, rr = (v) => `${Math.abs(v) < 0.005 ? '' : v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}R`;
   const usd = (v) => `$${v >= 1e6 ? (v / 1e6).toFixed(2) + 'm' : v >= 1e4 ? Math.round(v).toLocaleString('en-US') : Math.round(v).toLocaleString('en-US')}`;
 
@@ -111,7 +111,7 @@
       <div class="cards"><section class="card" aria-label="Playbook lab">
         <div class="lab-pick">
           ${seg('pMarket', 'Market', [['ALL', 'All three'], ['NQ', 'Nasdaq'], ['ES', 'S&amp;P 500'], ['GC', 'Gold'], ['BTC', 'Bitcoin']], state.market)}
-          ${seg('pRule', 'Rule', [['PLAY', 'Playbook'], ['TREND', 'Trend only'], ['DIP', 'Dips only']], state.rule)}
+          ${seg('pRule', 'Rule', [['PLAY', 'Day plan'], ['TREND', 'Trend only'], ['DIP', 'Dips only']], state.rule)}
           ${seg('pSize', 'Size', [[0.5, 'Half'], [1, 'Normal'], ['learn', 'Learned'], [2, 'Double']], state.size)}
           ${seg('pFee', 'Broker holding fee', [[0, '0%'], [0.03, '3% a year'], [0.06, '6% a year']], state.fee)}
           <label class="pick year"><span>Start in <output id="pYearOut">${y0}</output></span><input id="pYear" type="range" min="${y0}" max="2024" value="${y0}" /></label>

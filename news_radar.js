@@ -156,5 +156,15 @@ window.NewsRadar = (function () {
     } catch (_) { return { ok: false, added: 0 }; }
   }
 
-  return { events, forMarket, upcoming, between, addEvent, removeEvent, countdown, ago, pausedFor, pause, prefs, setPrefs, wire, post, mark, unpost, tagOf, isUrgent, wireUrl, setWireUrl, pollWire, HOLIDAYS, LAST_DAY };
+  /* what a piece of news moves, in words */
+  const moves = (e) => ({ EUR: 'the euro', GBP: 'the pound', JPY: 'the yen', XAU: 'gold' }[e.cur] || 'gold, the indices and the dollar');
+  /* the news list for the calendar of a phone, with reminders. before: minutes, for example [60, 15] */
+  function ics(list, { before = [15], name = 'Big news for traders', made = now() } = {}) {
+    const two = (n) => String(n).padStart(2, '0'), stamp = (t) => { const d = new Date(t); return `${d.getUTCFullYear()}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}T${two(d.getUTCHours())}${two(d.getUTCMinutes())}00Z`; }, words = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'), size = (c) => { const p = c.codePointAt(0); return p < 128 ? 1 : p < 2048 ? 2 : p < 65536 ? 3 : 4; };
+    const fold = (l) => { let o = '', n = 0; for (const c of l) { const k = size(c); if (n + k > 73) { o += '\r\n '; n = 1; } o += c; n += k; } return o; }, date = (d) => isoOf(d).replace(/-/g, '');
+    const one = (e) => { const id = `${e.custom ? e.id : `${e.code}-${stamp(e.ts)}`}@institutional-trading-terminal`, d = E.ny(e.ts).day; return ['BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${stamp(made)}`, ...(e.allDay ? [`DTSTART;VALUE=DATE:${date(d)}`, `DTEND;VALUE=DATE:${date(d + 1)}`] : [`DTSTART:${stamp(e.ts)}`, `DTEND:${stamp(e.ts + 15 * MIN)}`]), `SUMMARY:${words(e.allDay ? `${e.title}: US markets closed` : e.title)}`, `DESCRIPTION:${words(e.allDay ? 'No trades on this day.' : `Moves ${moves(e)}.${e.impact === 'HIGH' ? ' Stand aside before it, and for 15 minutes after it.' : ''}${e.usual ? ' Usual time, it can still move.' : ''}`)}`, 'TRANSP:TRANSPARENT', ...(e.allDay ? [] : before.flatMap((m) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-PT${m}M`, `DESCRIPTION:${words(`${e.title} in ${m} minutes`)}`, 'END:VALARM'])), 'END:VEVENT']; };
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Institutional Trading Terminal//Big news//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${words(name)}`, 'REFRESH-INTERVAL;VALUE=DURATION:P1D', 'X-PUBLISHED-TTL:P1D', ...list.flatMap(one), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+  }
+
+  return { events, moves, ics, forMarket, upcoming, between, addEvent, removeEvent, countdown, ago, pausedFor, pause, prefs, setPrefs, wire, post, mark, unpost, tagOf, isUrgent, wireUrl, setWireUrl, pollWire, HOLIDAYS, LAST_DAY };
 })();

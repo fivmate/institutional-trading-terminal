@@ -17,7 +17,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="canonical" href="https://fivmate.github.io/institutional-trading-terminal/" />
   <meta property="og:url" content="https://fivmate.github.io/institutional-trading-terminal/" />
-  <meta property="og:image" content="https://fivmate.github.io/institutional-trading-terminal/icons/preview.jpg?v=c8d422b0" />
+  <meta property="og:image" content="https://fivmate.github.io/institutional-trading-terminal/icons/preview.jpg?v=d3236c01" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Institutional Trading Terminal: a watch that shows the trading hours of New York" />
@@ -27,15 +27,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Jost:wght@300..700&amp;display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=c8d422b0" />
-  <link rel="stylesheet" href="floor.css?v=c8d422b0" />
-  <link rel="stylesheet" href="pages.css?v=c8d422b0" />
-  <link rel="stylesheet" href="desk.css?v=c8d422b0" />
-  <link rel="stylesheet" href="library.css?v=c8d422b0" />
-  <link rel="stylesheet" href="finder.css?v=c8d422b0" />
-  <link rel="stylesheet" href="pilot.css?v=c8d422b0" />
-  <link rel="stylesheet" href="welcome.css?v=c8d422b0" />
-  <link rel="stylesheet" href="story.css?v=c8d422b0" />
+  <link rel="stylesheet" href="styles.css?v=d3236c01" />
+  <link rel="stylesheet" href="floor.css?v=d3236c01" />
+  <link rel="stylesheet" href="pages.css?v=d3236c01" />
+  <link rel="stylesheet" href="desk.css?v=d3236c01" />
+  <link rel="stylesheet" href="library.css?v=d3236c01" />
+  <link rel="stylesheet" href="finder.css?v=d3236c01" />
+  <link rel="stylesheet" href="pilot.css?v=d3236c01" />
+  <link rel="stylesheet" href="welcome.css?v=d3236c01" />
+  <link rel="stylesheet" href="story.css?v=d3236c01" />
 
 </head>
 <body>
@@ -86,6 +86,9 @@
       <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6" /></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.500 12h14.500M13.500 6.500L19 12l-5.500 5.500" /></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.500l7.500 2.700v5.600c0 4.600-3.100 7.500-7.500 8.700-4.400-1.200-7.500-4.100-7.500-8.700V6.200z" /></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.500 10.200a5.500 5.500 0 0 1 11 0c0 4.300 1.700 5.700 2.200 6.300H4.300c.5-.6 2.200-2 2.200-6.300zM10 19.300a2.100 2.100 0 0 0 4 0M12 3v1.700" /></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3.500" width="10" height="17" rx="2.400" /><path d="M11 17.800h2" /></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="11.500" rx="2" /><path d="M9 20h6M12 16v4" /></symbol>
       <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="15" rx="2.400" /><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4" /></symbol>
       <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.400" /><path d="M14.500 4.500v15" /></symbol>
       <!-- the material of every bar in a chart; the theme colours it in pages.css -->
@@ -145,19 +148,24 @@
             <p class="call"><b id="hWord">One moment.</b> <span id="hWhy">Loading candles.</span></p>
             <p class="q-range num" id="hRange"></p>
           </div>
-          <div class="row"><a class="btn sun big" href="#desk">Open the chart</a><a class="btn big" href="#playbook">Today’s plan</a></div>
+          <div class="row"><a class="btn sun big" href="#desk">Open the chart</a><a class="btn big" href="#playbook" id="heroPlan">Today’s plan</a></div>
         </div>
         <p class="hero-hint" id="heroHint"></p>
         <div class="board num" id="board" role="group" aria-label="Market Board"></div>
       </div>
 
       <div class="floor-grid">
+        <!-- one line for the whole plan: my_plan.js fills it -->
+        <section class="card dt" id="doToday" aria-labelledby="t-today">
+          <div class="dt-l"><h2 id="t-today">Do this today, with demo money</h2><p class="dt-head" aria-live="polite">One moment.</p><p class="dt-why">Loading the day candles.</p><div class="row dt-row"></div><button type="button" class="al-go" data-alerts><svg class="ico" aria-hidden="true"><use href="#i-bell" /></svg><span data-al-say>Get every step as a message</span></button></div>
+          <div class="dt-r"></div>
+        </section>
         <section class="card f-pilot" aria-labelledby="t-pilot">
           <div><h2 id="t-pilot">AI Pilot today</h2><p class="fp-say" id="pilotSay"></p><p class="dim" id="pilotAcc"></p><div class="row"><a class="btn" href="#lab">Open the AI Pilot</a></div></div>
           <div id="pilotBox"></div>
         </section>
         <section class="card f-plan" aria-labelledby="t-plan">
-          <h2 id="t-plan">Playbook today</h2><p class="lead" id="planSub">The daily rule that tested best.</p>
+          <h2 id="t-plan">Day plan today</h2><p class="lead" id="planSub">The daily rule that tested best.</p>
           <div class="plan-mini num" id="planMini"></div>
           <a class="hour" id="hourBook" href="#library"></a>
         </section>
@@ -277,49 +285,59 @@
   <dialog class="welcome" id="welcome" aria-labelledby="wlQ"></dialog>
   <div class="toasts" id="toasts" role="status" aria-live="polite" popover="manual"></div>
 
-  <script src="ict_engine.js?v=c8d422b0"></script>
-  <script src="range_engine.js?v=c8d422b0"></script>
-  <script src="trend_engine.js?v=c8d422b0"></script>
-  <script src="proof_data.js?v=c8d422b0"></script>
-  <script src="feeds.js?v=c8d422b0"></script>
-  <script src="markets_data.js?v=c8d422b0"></script>
-  <script src="markets.js?v=c8d422b0"></script>
-  <script src="news_radar.js?v=c8d422b0"></script>
-  <script src="sound_fx.js?v=c8d422b0"></script>
-  <script src="adaptive_memory.js?v=c8d422b0"></script>
-  <script src="account.js?v=c8d422b0"></script>
-  <script src="charts.js?v=c8d422b0"></script>
-  <script src="chart_renderer.js?v=c8d422b0"></script>
-  <script src="proof.js?v=c8d422b0"></script>
-  <script src="core.js?v=c8d422b0"></script>
-  <script src="look.js?v=c8d422b0"></script>
-  <script src="lit.js?v=c8d422b0"></script>
-  <script src="watch.js?v=c8d422b0"></script>
-  <script src="glass.js?v=c8d422b0"></script>
-  <script src="panels.js?v=c8d422b0"></script>
-  <script src="finder.js?v=c8d422b0"></script>
-  <script src="library_data.js?v=c8d422b0"></script>
-  <script src="books_data.js?v=c8d422b0"></script>
-  <script src="shelf.js?v=c8d422b0"></script>
-  <script src="library.js?v=c8d422b0"></script>
-  <script src="blueprint.js?v=c8d422b0"></script>
-  <script src="floor.js?v=c8d422b0"></script>
-  <script src="desk.js?v=c8d422b0"></script>
-  <script src="playbook.js?v=c8d422b0"></script>
-  <script src="ledger.js?v=c8d422b0"></script>
-  <script src="night_school.js?v=c8d422b0"></script>
-  <script src="night_shift.js?v=c8d422b0"></script>
-  <script src="mind_day.js?v=c8d422b0"></script>
-  <script src="pilot_core.js?v=c8d422b0"></script>
-  <script src="pilot_data.js?v=c8d422b0"></script>
-  <script src="senses.js?v=c8d422b0"></script>
-  <script src="pilot.js?v=c8d422b0"></script>
-  <script src="quant_lab.js?v=c8d422b0"></script>
-  <script src="trade_card.js?v=c8d422b0"></script>
-  <script src="flow_page.js?v=c8d422b0"></script>
-  <script src="pilot_page.js?v=c8d422b0"></script>
-  <script src="trade_story.js?v=c8d422b0"></script>
-  <script src="welcome.js?v=c8d422b0"></script>
-  <script src="app.js?v=c8d422b0"></script>
+  <script src="ict_engine.js?v=d3236c01"></script>
+  <script src="range_engine.js?v=d3236c01"></script>
+  <script src="trend_engine.js?v=d3236c01"></script>
+  <script src="proof_data.js?v=d3236c01"></script>
+  <script src="feeds.js?v=d3236c01"></script>
+  <script src="markets_data.js?v=d3236c01"></script>
+  <script src="markets.js?v=d3236c01"></script>
+  <script src="news_radar.js?v=d3236c01"></script>
+  <script src="sound_fx.js?v=d3236c01"></script>
+  <script src="adaptive_memory.js?v=d3236c01"></script>
+  <script src="account.js?v=d3236c01"></script>
+  <script src="charts.js?v=d3236c01"></script>
+  <script src="chart_renderer.js?v=d3236c01"></script>
+  <script src="proof.js?v=d3236c01"></script>
+  <script src="night_data.js?v=d3236c01"></script>
+  <script src="overnight.js?v=d3236c01"></script>
+  <script src="core.js?v=d3236c01"></script>
+  <script src="night_plan.js?v=d3236c01"></script>
+  <script src="look.js?v=d3236c01"></script>
+  <script src="lit.js?v=d3236c01"></script>
+  <script src="watch.js?v=d3236c01"></script>
+  <script src="glass.js?v=d3236c01"></script>
+  <script src="panels.js?v=d3236c01"></script>
+  <script src="finder.js?v=d3236c01"></script>
+  <script src="library_data.js?v=d3236c01"></script>
+  <script src="books_data.js?v=d3236c01"></script>
+  <script src="shelf.js?v=d3236c01"></script>
+  <script src="library.js?v=d3236c01"></script>
+  <script src="blueprint.js?v=d3236c01"></script>
+  <script src="floor.js?v=d3236c01"></script>
+  <script src="desk.js?v=d3236c01"></script>
+  <script src="playbook.js?v=d3236c01"></script>
+  <script src="my_plan.js?v=d3236c01"></script>
+  <script src="day_book.js?v=d3236c01"></script>
+  <script src="ledger.js?v=d3236c01"></script>
+  <script src="night_school.js?v=d3236c01"></script>
+  <script src="night_shift.js?v=d3236c01"></script>
+  <script src="mind_day.js?v=d3236c01"></script>
+  <script src="pilot_core.js?v=d3236c01"></script>
+  <script src="pilot_data.js?v=d3236c01"></script>
+  <script src="senses.js?v=d3236c01"></script>
+  <script src="pilot.js?v=d3236c01"></script>
+  <script src="quant_lab.js?v=d3236c01"></script>
+  <script src="trade_card.js?v=d3236c01"></script>
+  <script src="flow_page.js?v=d3236c01"></script>
+  <script src="pilot_page.js?v=d3236c01"></script>
+  <script src="trade_story.js?v=d3236c01"></script>
+  <script src="alert_words.js?v=d3236c01"></script>
+  <script src="alert_art.js?v=d3236c01"></script>
+  <script src="qr_code.js?v=d3236c01"></script>
+  <script src="phone_link.js?v=d3236c01"></script>
+  <script src="alerts.js?v=d3236c01"></script>
+  <script src="welcome.js?v=d3236c01"></script>
+  <script src="app.js?v=d3236c01"></script>
 </body>
 </html>

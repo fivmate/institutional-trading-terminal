@@ -105,5 +105,5 @@ window.SoundFX = (function () {
 
   const set = (o) => { Object.assign(prefs, o); prefs.vol = Math.max(0, Math.min(100, +prefs.vol || 0)); put(KEY, JSON.stringify(prefs)); };
   function toggleMute() { muted = !muted; put(MUTE, muted ? '1' : '0'); if (!muted) { allowed = true; play('on', true); } return muted; }
-  return { play, render, set, NAMES, SMALL, BOXES, get prefs() { return prefs; }, isMuted: () => muted, toggleMute };
+  return { play, render, set, NAMES, SMALL, BOXES, get prefs() { return prefs; }, get ready() { return !!ctx && ctx.state === 'running'; }, isMuted: () => muted, toggleMute };
 })();

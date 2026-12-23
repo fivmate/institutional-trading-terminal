@@ -120,11 +120,14 @@
   const FROM = { '2m': '1m', '3m': '1m', '10m': '5m', '45m': '15m', '2h': '1h', '3h': '1h', '6h': '1h', '8h': '4h', '12h': '4h', '1w': '1d', '1M': '1d' };
   const native = (m, tf) => OWN[m.src].has(tf);
   const BIN = ['https://data-api.binance.vision', 'https://api.binance.com'];
+  const fromBin = (l) => l.map((k) => ({ time: k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4] })), fromBi = (r) => (r.bars || []).map((b) => ({ time: Date.parse(b.openTime), open: +b.open, high: +b.high, low: +b.low, close: +b.close }));
+  /* for the phone helper, which has no page: the address of the day candles, and the candles out of the answer */
+  const dayLink = (id, limit = 500) => { const m = market(id); return m.src === 'binance' ? `${BIN[0]}/api/v3/klines?symbol=${encodeURIComponent(m.code)}&interval=1d&limit=${limit}` : `https://biquote.io/api/${m.code}/ohlc?interval=1d&limit=${limit}`; }, dayBars = (id, r) => clean((market(id).src === 'binance' ? fromBin : fromBi)(r));
   async function binance(m, tf, { limit = 1000, from, to }) {
     const q = `/api/v3/klines?symbol=${encodeURIComponent(m.code)}&interval=${tf}&limit=${limit}${from ? `&startTime=${Math.floor(from)}` : ''}${to ? `&endTime=${Math.floor(to)}` : ''}`;
     let err;
     for (const base of BIN) {
-      try { return (await getJSON(base + q)).map((k) => ({ time: k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4] })); } catch (e) { err = e; }
+      try { return fromBin(await getJSON(base + q)); } catch (e) { err = e; }
     }
     throw err;
   }
@@ -141,8 +144,7 @@
     }
   }
   async function biquote(m, tf, { limit = 500, rank = 1 }, key) {
-    const r = await queue(key, `https://biquote.io/api/${m.code}/ohlc?interval=${tf}&limit=${limit}`, rank);
-    return (r.bars || []).map((b) => ({ time: Date.parse(b.openTime), open: +b.open, high: +b.high, low: +b.low, close: +b.close }));
+    return fromBi(await queue(key, `https://biquote.io/api/${m.code}/ohlc?interval=${tf}&limit=${limit}`, rank));
   }
 
   /* One request per list at a time. A list fetched after its last candle closed is still complete, so it is reused. */
@@ -524,6 +526,6 @@
     round();
   }
 
-  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles, closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON };
+  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles, closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON, dayLink, dayBars };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Feeds;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -51,7 +51,7 @@ window.App = (function () {
   const ALL = Object.keys(F.TF), TFS = ['1m', '5m', '15m', '1h', '4h'], BAR = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'], WORD = { '1d': 'Day', '1w': 'Week', '1M': 'Month' }, tfName = (tf) => WORD[tf] || tf, lay = { symbol: null, tf: '5m', rightWidth: 312, rightCollapsed: false, bottomHeight: 210, bottomCollapsed: false, rightTab: 'setup', bottomTab: 'signals', ...read('ict_v3_layout', {}) };
   if (!F.market(lay.symbol)) lay.symbol = E.marketOpen(Date.now(), 'index') ? 'QQQ' : 'BTCUSDT';
   if (!ALL.includes(lay.tf)) lay.tf = '5m'; lay.tfs = ALL.filter((x) => (Array.isArray(lay.tfs) && lay.tfs.length ? lay.tfs : BAR).includes(x)); if (!lay.tfs.length) lay.tfs = BAR;
-  lay.lowSet ??= ![180, 210].includes(+lay.bottomHeight || 210); lay.rightWidth = [0, 356].includes(+lay.rightWidth || 0) ? 312 : clamp(+lay.rightWidth, 296, 560); lay.bottomHeight = clamp(+lay.bottomHeight || 210, 120, 460);
+  if (lay.lowSet == null) lay.lowSet = ![180, 210].includes(+lay.bottomHeight || 210); lay.rightWidth = [0, 356].includes(+lay.rightWidth || 0) ? 312 : clamp(+lay.rightWidth, 296, 560); lay.bottomHeight = clamp(+lay.bottomHeight || 210, 120, 460);
   if (!['setup', 'order', 'levels', 'matrix'].includes(lay.rightTab)) lay.rightTab = 'setup'; if (!['signals', 'trades'].includes(lay.bottomTab)) lay.bottomTab = 'signals';
   const saveLayout = () => write('ict_v3_layout', lay);
   /* a damaged time zone would stop every clock of the page */
@@ -80,7 +80,7 @@ window.App = (function () {
   const many = (q) => (q >= 1e4 ? nf(0).format(Math.round(q)) : q >= 100 ? nf(1).format(q) : q >= 1 ? nf(3).format(q) : q.toFixed(5)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
   function sizeText(qty, m, lots) {
     if (!m || !m.code) return [many(qty), '']; /* a market this version does not know */ const v = F.worthOf(m), l = lotOf(m); if (!v) return lots != null ? [`${nf(2).format(lots)} lots`, ''] : null; const u = qty / v; if (!l) return [`${many(u)} ${m.group === 'share' ? 'shares' : m.short}`, ''];
-    return [`${nf(2).format(lots ?? u / l.n)} lots`, l.unit === 'point' ? `${usd(qty)} a point` : `${many(u)} ${l.unit}`];
+    return [`${nf(2).format(lots ?? u / l.n)} lots`, l.unit === 'point' ? `${usd(qty)} a point` : `${many(u)} ${many(u) === '1' ? l.unit.replace(/s$/, '') : l.unit}`];
   }
   account.on('change', (why) => emit('account', why)); account.on('event', (e) => emit('trade', e)); account.on('full', () => emit('full')); account.on('fresh', () => { if (lead) { soil(); sweep(); } });
 
