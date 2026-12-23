@@ -1,0 +1,33 @@
+/* The eyes of the day brain. One row for every finished day of a market, everything measured in the usual daily move of that market.
+   The same file is used for the training and on the page, so both see exactly the same numbers */
+(() => {
+  'use strict';
+  const lim = (x, a) => (x > a ? a : x < -a ? -a : x === x ? x : 0), CLASS = ['index', 'metal', 'fx', 'crypto'], BACK = [1, 2, 3, 5, 10, 21, 63, 126, 252], AVG = [5, 20, 50, 100, 200], EDGE = [10, 20, 60, 252], AHEAD = [1, 3, 5, 10];
+  const NAMES = [...BACK.map((n) => 'move' + n), 'rsi2', 'rsi2b', 'closeplace', ...AVG.map((n) => 'avg' + n), ...EDGE.flatMap((n) => ['high' + n, 'low' + n]), 'range', 'range5', 'speed', 'speed1y', 'sweeplow', 'sweephigh', 'sweeplow10', 'body', 'gap', 'streak', 'mon', 'tue', 'wed', 'thu', 'fri', 'monthstart', 'monthend', 'index', 'metal', 'fx', 'crypto', 'vix', 'vixmove', 'vix5', 'spx1', 'spx5', 'spx200', 'usd5', 'usd20', 'rate5', 'rate20', 'weak', 'above'];
+  /* what the other markets do: VIX, S&P 500, dollar, 10-year rate and how many share indices are weak. Each is a list of days [time, open, high, low, close] */
+  function mood({ vix, spx, usd, rate, many }) {
+    const out = new Map(), at = (rows, back, f) => { const c = rows.map((r) => r[4]); return rows.map((r, i) => [r[0], f(c, i)]); }, sd = (c, i, n) => { let s = 0, k = 0; for (let j = Math.max(1, i - n + 1); j <= i; j++) { const x = Math.log(c[j] / c[j - 1]); s += x * x; k++; } return Math.sqrt(s / Math.max(1, k)) || 1e-6; }, avg = (c, i, n) => { let s = 0, k = 0; for (let j = Math.max(0, i - n + 1); j <= i; j++) { s += c[j]; k++; } return s / k; }, mv = (n) => (c, i) => (i >= n ? lim(Math.log(c[i] / c[i - n]) / (sd(c, i, 60) * Math.sqrt(n)), 5) : 0);
+    const S = { vix: vix && at(vix, 0, (c, i) => (i > 60 ? lim(Math.log(c[i] / avg(c, i, 252)) * 2, 3) : 0)), vixmove: vix && at(vix, 0, mv(1)), vix5: vix && at(vix, 0, mv(5)), spx1: spx && at(spx, 0, mv(1)), spx5: spx && at(spx, 0, mv(5)), spx200: spx && at(spx, 0, (c, i) => (i > 199 ? (c[i] > avg(c, i, 200) ? 1 : -1) : 0)), usd5: usd && at(usd, 0, mv(5)), usd20: usd && at(usd, 0, mv(20)), rate5: rate && at(rate, 0, (c, i) => (i >= 5 ? lim((c[i] - c[i - 5]) * 4, 3) : 0)), rate20: rate && at(rate, 0, (c, i) => (i >= 20 ? lim((c[i] - c[i - 20]) * 2, 3) : 0)) };
+    const W = new Map(); for (const rows of many || []) { const c = rows.map((r) => r[4]); let up = 0, dn = 0; for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1]; up = (up + Math.max(d, 0)) / 2; dn = (dn + Math.max(-d, 0)) / 2; if (i < 200) continue; const r = up + dn ? up / (up + dn) : 0.5, e = W.get(rows[i][0]) || [0, 0, 0]; e[0]++; if (r < 0.15) e[1]++; if (c[i] > avg(c, i, 200)) e[2]++; W.set(rows[i][0], e); } }
+    const wk = [...W.entries()].sort((a, b) => a[0] - b[0]).filter((e) => e[1][0] >= 2); if (wk.length) { S.weak = wk.map(([t, e]) => [t, e[1] / e[0]]); S.above = wk.map(([t, e]) => [t, e[2] / e[0] - 0.5]); }
+    /* the last known value of a day, never one from the future and never one older than a week */
+    return (t, k) => { const l = S[k]; if (!l || !l.length) return 0; let p = l._p || 0; if (p >= l.length || l[p][0] > t) p = 0; while (p + 1 < l.length && l[p + 1][0] <= t) p++; l._p = p; return l[p][0] <= t && t - l[p][0] < 7 * 864e5 ? l[p][1] : 0; };
+  }
+  /* rows [time, open, high, low, close]. A row is written after the close of its day, `y` = where the price went from the next open, in usual moves */
+  function see(rows, cls, ctx) {
+    const n = rows.length, F = NAMES.length, X = new Float32Array(n * F), Y = new Float32Array(n * AHEAD.length).fill(NaN), sg = new Float32Array(n), c = rows.map((r) => r[4]), P = c.map(Math.log), cum = new Float64Array(n + 1), cr = new Float64Array(n + 1), cv = new Float64Array(n + 1); let up = 0, dn = 0, r1 = 0.5, ew = 0, st = 0;
+    for (let i = 0; i < n; i++) { cum[i + 1] = cum[i] + c[i]; const r = i ? P[i] - P[i - 1] : 0; cv[i + 1] = cv[i] + r * r; cr[i + 1] = cr[i] + Math.log(rows[i][2] / rows[i][3]); }
+    for (let i = 0; i < n; i++) {
+      const [t, o, h, l] = rows[i], r = i ? P[i] - P[i - 1] : 0, d = i ? c[i] - c[i - 1] : 0; up = (up + Math.max(d, 0)) / 2; dn = (dn + Math.max(-d, 0)) / 2; const rsi = up + dn ? up / (up + dn) : 0.5, was = r1; r1 = rsi; ew = i < 20 ? cv[i + 1] / (i + 1) : ew * 0.955 + Math.min(r * r, ew * 25) * 0.045; st = r > 0 ? (st > 0 ? st + 1 : 1) : r < 0 ? (st < 0 ? st - 1 : -1) : 0;
+      const s = Math.max(Math.sqrt(ew), 5e-4); sg[i] = s; if (i < 260) continue; const at = i * F; let j = 0; const put = (x) => { X[at + j++] = x === x ? x : 0; }, avg = (k) => (cum[i + 1] - cum[i + 1 - k]) / k, sq = (k) => (cv[i + 1] - cv[i + 1 - k]) / k, far = (x, k) => lim(Math.log(x / c[i]) / (s * Math.sqrt(k)), 6);
+      for (const k of BACK) put(lim((P[i] - P[i - k]) / (s * Math.sqrt(k)), 5)); put(rsi - 0.5); put((rsi + was) / 2 - 0.5); put(h > l ? (c[i] - l) / (h - l) - 0.5 : 0); for (const k of AVG) put(-far(avg(k), k / 2));
+      let hi = -Infinity, lo = Infinity, e = 0, lo10 = 0; for (let k = 0; k < 252; k++) { if (rows[i - k][2] > hi) hi = rows[i - k][2]; if (rows[i - k][3] < lo) lo = rows[i - k][3]; if (k === 0) continue; if (k + 1 === EDGE[e]) { put(far(hi, EDGE[e])); put(far(lo, EDGE[e])); e++; } } let low9 = Infinity; for (let k = 1; k <= 10; k++) low9 = Math.min(low9, rows[i - k][3]); lo10 = l < low9 && c[i] > low9 ? 1 : 0;
+      const ra = (cr[i + 1] - cr[i - 19]) / 20 || 1e-6; put(lim(Math.log((Math.log(h / l) + 1e-6) / ra), 2)); put(lim(Math.log((cr[i + 1] - cr[i - 4]) / 5 / ra + 1e-6), 2)); put(lim(Math.log(sq(5) / sq(60) + 1e-6) / 2, 2)); put(lim(Math.log(sq(20) / sq(252) + 1e-6) / 2, 2));
+      const y = rows[i - 1]; put(l < y[3] && c[i] > y[3] ? 1 : 0); put(h > y[2] && c[i] < y[2] ? 1 : 0); put(lo10); put(lim(Math.log(c[i] / o) / s, 4)); put(lim(Math.log(o / c[i - 1]) / s, 4)); put(lim(st / 3, 2));
+      const wd = new Date(t).getUTCDay(), D = new Date(t), dm = D.getUTCDate(), len = new Date(Date.UTC(D.getUTCFullYear(), D.getUTCMonth() + 1, 0)).getUTCDate(); for (let k = 1; k <= 5; k++) put(cls !== 'crypto' && wd === k ? 1 : 0); put(dm <= 3 ? 1 : 0); put(len - dm <= 3 ? 1 : 0); for (const k of CLASS) put(k === cls ? 1 : 0); for (const k of ['vix', 'vixmove', 'vix5', 'spx1', 'spx5', 'spx200', 'usd5', 'usd20', 'rate5', 'rate20', 'weak', 'above']) put(ctx ? ctx(t, k) : 0);
+      AHEAD.forEach((k, q) => { if (i + k < n) Y[i * AHEAD.length + q] = lim(Math.log(rows[i + k][4] / rows[i + 1][1]) / (s * Math.sqrt(k)), 4); });
+    }
+    return { n, F, X, Y, sg, t: rows.map((r) => r[0]) };
+  }
+  const api = { NAMES, AHEAD, CLASS, mood, see }; if (typeof window !== 'undefined') window.MindDay = api; else globalThis.MindDay = api;
+})();

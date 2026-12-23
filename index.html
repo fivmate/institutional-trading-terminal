@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#121316" />
+  <meta name="description" content="Live markets, a plan for every day, 622 lessons and a demo account. A study tool, not financial advice." />
+  <title>Institutional Trading Terminal</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-touch.png" />
+  <script>if (location.protocol !== 'file:') { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.append(l); }</script>
+  <meta name="apple-mobile-web-app-title" content="Terminal" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Institutional Trading Terminal" />
+  <meta property="og:title" content="Institutional Trading Terminal" />
+  <meta property="og:description" content="Live markets, a plan for every day, 622 lessons and a demo account. A study tool, not financial advice." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://fivmate.github.io/institutional-trading-terminal/" />
+  <meta property="og:url" content="https://fivmate.github.io/institutional-trading-terminal/" />
+  <meta property="og:image" content="https://fivmate.github.io/institutional-trading-terminal/icons/preview.jpg?v=c8d422b0" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Institutional Trading Terminal: a watch that shows the trading hours of New York" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230f1115'/%3E%3Cpath d='M4 20h6v8H4zM12 6h6v20h-6zM20 4h6v8h-6z' fill='%23f5f1eb'/%3E%3Cpath d='M12 12h6v8h-6z' fill='%233c5cff'/%3E%3C/svg%3E" />
+  <!-- the theme is set before anything is painted, so the page never flashes in the other one -->
+  <script>try { var look = JSON.parse(localStorage.getItem('ict_v5_look')) || {}; document.documentElement.dataset.theme = look.theme === 'daylight' || (!look.theme && look.skin === 'ivory-light') ? 'daylight' : 'chronograph'; } catch (e) { document.documentElement.dataset.theme = 'chronograph'; }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Jost:wght@300..700&amp;display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="styles.css?v=c8d422b0" />
+  <link rel="stylesheet" href="floor.css?v=c8d422b0" />
+  <link rel="stylesheet" href="pages.css?v=c8d422b0" />
+  <link rel="stylesheet" href="desk.css?v=c8d422b0" />
+  <link rel="stylesheet" href="library.css?v=c8d422b0" />
+  <link rel="stylesheet" href="finder.css?v=c8d422b0" />
+  <link rel="stylesheet" href="pilot.css?v=c8d422b0" />
+  <link rel="stylesheet" href="welcome.css?v=c8d422b0" />
+  <link rel="stylesheet" href="story.css?v=c8d422b0" />
+
+</head>
+<body>
+  <!-- Icons drawn for this terminal: one thin line, round ends -->
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <!-- the logo: three candles, and the gap they leave is lit -->
+      <symbol id="logo" viewBox="0 0 25 27"><rect x="9" y="9.800" width="7" height="7.400" fill="#3c5cff" /><path d="M1.500 17h4A1.500 1.500 0 0 1 7 18.500v7A1.500 1.500 0 0 1 5.500 27h-4A1.500 1.500 0 0 1 0 25.500v-7A1.500 1.500 0 0 1 1.500 17zM9 10V4.500A1.500 1.500 0 0 1 10.500 3h4A1.500 1.500 0 0 1 16 4.500V10zM9 17v5.500a1.500 1.500 0 0 0 1.500 1.500h4a1.500 1.500 0 0 0 1.500-1.500V17zM19.500 0h4A1.500 1.500 0 0 1 25 1.500v7a1.500 1.500 0 0 1-1.500 1.500h-4A1.500 1.500 0 0 1 18 8.500v-7A1.500 1.500 0 0 1 19.500 0z" fill="currentColor" /></symbol>
+      <symbol id="i-floor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" /><path d="M12 7v5l3.400 2.300" /></symbol>
+      <symbol id="i-desk" viewBox="0 0 24 24"><rect x="5" y="7" width="5" height="9" rx="1.300" /><rect x="14" y="9" width="5" height="8" rx="1.300" /><path d="M7.500 3.500V7M7.500 16v4M16.500 5v4M16.500 17v3.500" /></symbol>
+      <symbol id="i-playbook" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16.500" rx="2.400" /><path d="M9 9h6M9 12.500h6M9 16h3" /></symbol>
+      <symbol id="i-record" viewBox="0 0 24 24"><path d="M4 4v13.500A2.500 2.500 0 0 0 6.500 20H20M8 15l3.600-5 3.600 2.600L20 6" /></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><rect x="3.800" y="4.500" width="4.200" height="15.500" rx="1.100" /><rect x="8" y="7" width="4.200" height="13" rx="1.100" /><path d="M13.700 6.200l3-.8a1 1 0 0 1 1.200.7l3 11.700a1 1 0 0 1-.7 1.200l-3 .8a1 1 0 0 1-1.200-.7L13 7.400a1 1 0 0 1 .7-1.200z" /></symbol>
+      <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="4.500" y="3.500" width="15" height="17" rx="2.400" /><path d="M9 3.500v17M12.500 8.500h3.500M12.500 12h3.500" /></symbol>
+      <symbol id="i-lab" viewBox="0 0 24 24"><path d="M9 3.500h6M10.200 3.500v5.600L5.100 17.700a1.900 1.900 0 0 0 1.600 2.800h10.600a1.900 1.900 0 0 0 1.600-2.800L13.800 9.100V3.500M7.700 14.500h8.600" /></symbol>
+      <symbol id="i-watch" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.600" /><path d="M9 7.300l.7-3.800h4.600l.7 3.800M9 16.700l.7 3.800h4.600l.7-3.800M12 9.300V12l1.800 1.200" /></symbol>
+      <symbol id="i-glass" viewBox="0 0 24 24"><rect x="3.500" y="10.500" width="6.500" height="10" rx="1.500" /><rect x="8.700" y="3.500" width="6.500" height="17" rx="1.500" /><rect x="14" y="8" width="6.500" height="12.500" rx="1.500" /></symbol>
+      <symbol id="i-wire" viewBox="0 0 24 24"><path d="M16 8.500h2.500a1.500 1.500 0 0 1 1.500 1.500v8a2 2 0 0 1-4 0V6a1.500 1.500 0 0 0-1.500-1.500h-9A1.500 1.500 0 0 0 4 6v11.500A2.500 2.500 0 0 0 6.500 20H18M7.500 8.500h5M7.500 12h5M7.500 15.500h3" /></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4.500 9.500v5h3.200l4.300 3.700V5.800L7.700 9.500zM15.500 9a4.300 4.300 0 0 1 0 6M18.200 6.400a8 8 0 0 1 0 11.200" /></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4.500 9.500v5h3.200l4.300 3.700V5.800L7.700 9.500zM16 9.800l4.400 4.400M20.400 9.800L16 14.200" /></symbol>
+      <symbol id="i-control" viewBox="0 0 24 24"><path d="M4 7.500h8.500M17.500 7.500H20M4 16.500h2.500M11.500 16.500H20" /><circle cx="15" cy="7.500" r="2.500" /><circle cx="9" cy="16.500" r="2.500" /></symbol>
+      <symbol id="i-cross" viewBox="0 0 24 24"><path d="M12 3.500v6M12 14.500v6M3.500 12h6M14.500 12h6" /></symbol>
+      <symbol id="i-line" viewBox="0 0 24 24"><path d="M7 17L17 7" /><circle cx="5.500" cy="18.500" r="2" /><circle cx="18.500" cy="5.500" r="2" /></symbol>
+      <symbol id="i-hline" viewBox="0 0 24 24"><path d="M3.500 12h11.500" /><circle cx="17.500" cy="12" r="2.500" /></symbol>
+      <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4.500" y="7" width="15" height="10" rx="1.500" /><path d="M8.500 7L6 9.500M13.500 7L6 14.500M18 7.500L8.500 17M19.500 11l-6 6" opacity=".55" /></symbol>
+      <symbol id="i-fib" viewBox="0 0 24 24"><path d="M4 5h16M4 10.500h16M4 14h16M4 19h16" /></symbol>
+      <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3.800 15.400L15.400 3.800a1 1 0 0 1 1.400 0l3.400 3.400a1 1 0 0 1 0 1.400L8.600 20.200a1 1 0 0 1-1.400 0l-3.400-3.400a1 1 0 0 1 0-1.400zM7.500 11.700l1.900 1.900M10.400 8.800l1.900 1.900M13.300 5.900l1.900 1.900" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 4.500L4.500 8 8 11.500M4.500 8H14a5.500 5.500 0 0 1 0 11H8.500" /></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 4.500L19.500 8 16 11.500M19.500 8H10a5.500 5.500 0 0 0 0 11h5.500" /></symbol>
+      <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4.500 6.500h15M9.500 6.500V5A1.500 1.500 0 0 1 11 3.500h2A1.500 1.500 0 0 1 14.500 5v1.500M6.500 6.500l.8 12a2 2 0 0 0 2 2h5.400a2 2 0 0 0 2-2l.8-12M10.300 10.500v6M13.700 10.500v6" /></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l8.500 4.200L12 12.500 3.500 8.200zM3.500 12.300l8.500 4.200 8.500-4.200M3.500 16.200l8.500 4.200 8.500-4.200" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13" /></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.500 12h13" /></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M12 4v16M8.500 7.500L12 4l3.500 3.500M8.500 16.500L12 20l3.500-3.500" /></symbol>
+      <symbol id="i-now" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M12 6l6 6-6 6M20.500 6v12" /></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M5.500 7.500h2.200l1.500-2.300a1.500 1.500 0 0 1 1.300-.7h3a1.500 1.500 0 0 1 1.300.7l1.500 2.300h2.200a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" /><circle cx="12" cy="13" r="3.400" /></symbol>
+      <symbol id="i-pilot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" /><path class="solid" d="M15.800 8.200l-2.300 5.300-5.300 2.300 2.300-5.300z" /></symbol>
+      <symbol id="i-sim" viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.200-5.300L4.500 9M4.500 4.500V9H9" /><path class="solid" d="M10.500 9.300v5.400l4.500-2.700z" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M8 5.200v13.600a.8.8 0 0 0 1.200.7l11-6.800a.8.8 0 0 0 0-1.400l-11-6.800a.8.8 0 0 0-1.200.7z" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect class="solid" x="6.500" y="5" width="4" height="14" rx="1.200" /><rect class="solid" x="13.500" y="5" width="4" height="14" rx="1.200" /></symbol>
+      <symbol id="i-step" viewBox="0 0 24 24"><path class="solid" d="M5 5.700v12.600a.8.8 0 0 0 1.200.7l9.300-6.300a.8.8 0 0 0 0-1.400L6.200 5a.8.8 0 0 0-1.200.7z" /><rect class="solid" x="17" y="5" width="2.600" height="14" rx="1" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.900l2.500 5.100 5.600.8-4.050 3.950.95 5.600L12 16.700l-5 2.650.95-5.600L3.900 9.800l5.600-.8z" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500" /><path d="M15.300 15.300L20.500 20.500" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 19.500h14" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15.500v-11M7.500 9L12 4.500 16.500 9M5 19.500h14" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.700l4.600 4.600L19 7" /></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.500 12h14.500M13.500 6.500L19 12l-5.500 5.500" /></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.500l7.500 2.700v5.600c0 4.600-3.100 7.500-7.500 8.700-4.400-1.200-7.500-4.100-7.500-8.700V6.200z" /></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="15" rx="2.400" /><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4" /></symbol>
+      <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.400" /><path d="M14.500 4.500v15" /></symbol>
+      <!-- the material of every bar in a chart; the theme colours it in pages.css -->
+      <linearGradient id="mS1"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mS2"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mPos"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mNeg"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mOwn"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient>
+      <linearGradient id="aS1" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient><linearGradient id="aS2" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#rooms">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="#floor" aria-label="Institutional Trading Terminal, Trading Floor">
+      <svg class="mark" viewBox="0 0 25 27" aria-hidden="true"><rect class="lit" x="9" y="10" width="7" height="7" /><rect class="a" y="17" width="7" height="10" rx="1.500" /><path class="b" d="M9 10V4.500A1.500 1.500 0 0 1 10.500 3h4A1.500 1.500 0 0 1 16 4.500V10zM9 17v5.500a1.500 1.500 0 0 0 1.500 1.500h4a1.500 1.500 0 0 0 1.500-1.500V17z" /><rect class="c" x="18" width="7" height="10" rx="1.500" /></svg>
+      <span class="brand-name">Institutional Trading Terminal</span>
+    </a>
+    <nav class="rooms-nav" id="nav" aria-label="Rooms">
+      <a href="#floor" title="Trading Floor"><svg class="ico"><use href="#i-floor" /></svg><b>Floor</b></a>
+      <a href="#desk" title="Execution Desk"><svg class="ico"><use href="#i-desk" /></svg><b>Desk</b></a>
+      <a href="#playbook" title="Daily Playbook"><svg class="ico"><use href="#i-playbook" /></svg><b>Playbook</b></a>
+      <a href="#record" title="Track Record"><svg class="ico"><use href="#i-record" /></svg><b>Record</b></a>
+      <a href="#library" title="Research Library"><svg class="ico"><use href="#i-library" /></svg><b>Library</b></a>
+      <a href="#ledger" title="Trade Ledger"><svg class="ico"><use href="#i-ledger" /></svg><b>Ledger</b></a>
+      <a href="#lab" title="AI Pilot"><svg class="ico"><use href="#i-pilot" /></svg><b>Pilot</b></a>
+    </nav>
+    <div class="top-tools">
+      <button class="clock" id="clockBtn" type="button" title="Clock settings"><i id="clockSub">New York</i><b id="clock">--:--</b></button>
+      <div class="themes" id="themes" role="group" aria-label="Theme">
+        <button type="button" data-theme-pick="chronograph" aria-pressed="false" aria-label="Chronograph, the dark theme" title="Chronograph, dark (T)"><svg class="ico"><use href="#i-watch" /></svg></button>
+        <button type="button" data-theme-pick="daylight" aria-pressed="false" aria-label="Daylight Glass, the bright theme" title="Daylight Glass, bright (T)"><svg class="ico"><use href="#i-glass" /></svg></button>
+      </div>
+      <button class="tool" id="wireBtn" type="button" aria-label="Newswire" title="Newswire"><svg class="ico"><use href="#i-wire" /></svg><em id="wireCount" hidden></em></button>
+      <button class="tool" id="soundBtn" type="button" aria-label="Sound" title="Sound"><svg class="ico"><use href="#i-sound" /></svg></button>
+      <button class="tool" id="controlBtn" type="button" aria-label="Control Room" title="Control Room"><svg class="ico"><use href="#i-control" /></svg></button>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <main id="rooms" tabindex="-1">
+    <!-- seen only when the program files could not load, for example in a small file preview -->
+    <section class="nostart"><svg class="logo" aria-hidden="true"><use href="#logo" /></svg><h1>Open it in a real browser</h1><p>This window shows only the frame of the page. It blocks the parts that make the terminal run. Open the same address in <b>Chrome</b> or <b>Edge</b>. Do you have the terminal as a folder? Then double-click <b>index.html</b>.</p></section>
+
+    <!-- ===================================================== TRADING FLOOR -->
+    <section class="room floor" id="room-floor" aria-label="Trading Floor" hidden>
+      <div class="hero" id="hero">
+        <!-- one picture for each theme: a watch that runs on New York time, or the last days of the market as panes of glass -->
+        <canvas class="scene" id="watch" tabindex="0" role="img" aria-label="A watch with New York time. Use the arrow keys to turn it back and see the price of an earlier hour."></canvas>
+        <canvas class="scene" id="glass" tabindex="0" role="img" aria-label="The last trading days as panes of glass. Use the arrow keys to read them one by one."></canvas>
+        <div class="day num" id="day"></div>
+        <div class="hero-text" id="heroText">
+          <p class="date num" id="hDate">New York</p>
+          <h1 id="hHead">One moment.</h1>
+          <p class="left num" id="hLeft">Loading live prices.</p>
+          <div class="quote">
+            <p class="q-name"><button type="button" data-find title="Find another market"><span id="hName">Loading</span><svg class="ico"><use href="#i-chev" /></svg></button><span class="feed" id="hFeed">Connecting</span></p>
+            <p class="q-line"><span class="q-price num" id="hPrice"></span><span class="q-change num" id="hChange"></span></p>
+            <p class="call"><b id="hWord">One moment.</b> <span id="hWhy">Loading candles.</span></p>
+            <p class="q-range num" id="hRange"></p>
+          </div>
+          <div class="row"><a class="btn sun big" href="#desk">Open the chart</a><a class="btn big" href="#playbook">Today’s plan</a></div>
+        </div>
+        <p class="hero-hint" id="heroHint"></p>
+        <div class="board num" id="board" role="group" aria-label="Market Board"></div>
+      </div>
+
+      <div class="floor-grid">
+        <section class="card f-pilot" aria-labelledby="t-pilot">
+          <div><h2 id="t-pilot">AI Pilot today</h2><p class="fp-say" id="pilotSay"></p><p class="dim" id="pilotAcc"></p><div class="row"><a class="btn" href="#lab">Open the AI Pilot</a></div></div>
+          <div id="pilotBox"></div>
+        </section>
+        <section class="card f-plan" aria-labelledby="t-plan">
+          <h2 id="t-plan">Playbook today</h2><p class="lead" id="planSub">The daily rule that tested best.</p>
+          <div class="plan-mini num" id="planMini"></div>
+          <a class="hour" id="hourBook" href="#library"></a>
+        </section>
+        <section class="card f-rec" aria-labelledby="t-rec">
+          <h2 id="t-rec">Smaller falls, not magic</h2><p class="lead" id="recSub"></p>
+          <div id="recCurve"></div>
+          <div class="facts num" id="recFacts"></div>
+        </section>
+        <section class="card f-setup" aria-labelledby="t-setup">
+          <h2 id="t-setup">Setup check</h2><p class="lead" id="towerSub">Seven rules, one after the other.</p>
+          <div id="tower"></div>
+        </section>
+        <section class="card f-week" aria-labelledby="t-week">
+          <h2 id="t-week">This week</h2><p class="lead" id="weekSub"></p>
+          <div id="weekBox"></div>
+        </section>
+        <section class="card f-clock" aria-labelledby="t-clock">
+          <h2 id="t-clock">On the clock</h2><p class="lead" id="clockWord">Every rule runs on New York time.</p>
+          <ol class="clocklist num" id="clockList"></ol>
+        </section>
+        <section class="card f-tape" aria-labelledby="t-tape">
+          <h2 id="t-tape">Today so far</h2><p class="lead">What really happened, here and in the markets of the AI Pilot.</p>
+          <ol class="tape num" id="tape" tabindex="0" aria-label="Today so far"></ol>
+        </section>
+      </div>
+    </section>
+
+    <!-- ===================================================== EXECUTION DESK -->
+    <section class="room desk" id="room-desk" aria-label="Execution Desk" hidden>
+      <div id="deskBoard"></div>
+      <div class="desk-bar">
+        <div class="desk-name"><button type="button" class="star" id="favBtn" aria-pressed="false" aria-label="Add it to your favourites"><svg class="ico"><use href="#i-star" /></svg></button><h1><button type="button" data-find><span id="dName">One moment.</span><svg class="ico"><use href="#i-chev" /></svg></button></h1><p class="num" id="dPrice"></p></div>
+        <div class="pop-wrap"><div class="seg" id="tfSeg" role="group" aria-label="Timeframe"><span id="tfList"></span><button type="button" id="tfMore" aria-expanded="false" aria-controls="tfPop" aria-label="Every timeframe" title="Every timeframe"><svg class="ico"><use href="#i-chev" /></svg></button></div><div class="pop" id="tfPop" hidden></div></div>
+        <div class="pop-wrap"><button class="btn flat" id="layersBtn" type="button" aria-expanded="false" aria-controls="layersPop"><svg class="ico"><use href="#i-layers" /></svg>Layers</button><div class="pop" id="layersPop" hidden></div></div>
+        <button class="btn flat" id="simBtn" type="button"><svg class="ico"><use href="#i-sim" /></svg>Simulator</button>
+        <label class="switch-row" id="pilotRow"><svg class="ico"><use href="#i-pilot" /></svg><span>AI Pilot</span><input type="checkbox" role="switch" id="pilotTop" /><i class="switch" aria-hidden="true"></i></label>
+        <button class="tool" id="sideBtn" type="button" aria-label="Show or hide the side panel" title="Side panel"><svg class="ico"><use href="#i-side" /></svg></button>
+      </div>
+      <div class="desk-grid" id="deskGrid">
+        <div class="rail" id="rail" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+          <button type="button" data-tool="cross" aria-pressed="true" title="Move the chart (Esc)" aria-label="Move the chart"><svg class="ico"><use href="#i-cross" /></svg></button>
+          <button type="button" data-tool="trendline" aria-pressed="false" title="Trend line (Alt+T)" aria-label="Trend line"><svg class="ico"><use href="#i-line" /></svg></button>
+          <button type="button" data-tool="hline" aria-pressed="false" title="Price line (Alt+H)" aria-label="Price line"><svg class="ico"><use href="#i-hline" /></svg></button>
+          <button type="button" data-tool="fib" aria-pressed="false" title="OTE tool (Alt+F)" aria-label="OTE tool"><svg class="ico"><use href="#i-fib" /></svg></button>
+          <button type="button" data-tool="rect" aria-pressed="false" title="Zone (Alt+Z)" aria-label="Zone"><svg class="ico"><use href="#i-rect" /></svg></button>
+          <button type="button" data-tool="ruler" aria-pressed="false" title="Ruler (Alt+M)" aria-label="Ruler"><svg class="ico"><use href="#i-ruler" /></svg></button>
+          <hr />
+          <button type="button" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo drawing" disabled><svg class="ico"><use href="#i-undo" /></svg></button>
+          <button type="button" id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo drawing" disabled><svg class="ico"><use href="#i-redo" /></svg></button>
+          <button type="button" id="binBtn" title="Delete drawing" aria-label="Delete the chosen drawing, or all of them" disabled><svg class="ico"><use href="#i-bin" /></svg></button>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="chart" tabindex="0" role="img" aria-label="Price chart"></canvas>
+          <div class="hud" id="hud"></div>
+          <div class="past" id="past" hidden></div>
+          <div class="mini" role="toolbar" aria-label="Chart view">
+            <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg class="ico"><use href="#i-plus" /></svg></button>
+            <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg class="ico"><use href="#i-minus" /></svg></button>
+            <button type="button" id="autoBtn" aria-label="Fit the price scale" title="Fit the price scale" aria-pressed="true"><svg class="ico"><use href="#i-fit" /></svg></button>
+            <button type="button" id="nowBtn" aria-label="Back to now" title="Back to now (Alt+R)"><svg class="ico"><use href="#i-now" /></svg></button>
+            <button type="button" id="shotBtn" aria-label="Save a picture" title="Save a picture"><svg class="ico"><use href="#i-camera" /></svg></button>
+          </div>
+          <div class="simbar" id="simbar" hidden></div>
+          <div class="veil" id="veil"><span id="veilText">Loading candles</span></div>
+        </div>
+        <div class="split-v" id="splitV" role="separator" aria-orientation="vertical" aria-label="Side panel width" tabindex="0"></div>
+        <aside class="side" id="side">
+          <div class="tabs" role="tablist" aria-label="Desk panels" id="sideTabs">
+            <button role="tab" type="button" data-tab="setup" id="tab-setup" aria-controls="pane-setup">Setup</button>
+            <button role="tab" type="button" data-tab="order" id="tab-order" aria-controls="pane-order">Order Desk</button>
+            <button role="tab" type="button" data-tab="levels" id="tab-levels" aria-controls="pane-levels">Levels</button>
+            <button role="tab" type="button" data-tab="matrix" id="tab-matrix" aria-controls="pane-matrix">Matrix</button>
+          </div>
+          <div class="pane" role="tabpanel" id="pane-setup" aria-labelledby="tab-setup"></div>
+          <div class="pane" role="tabpanel" id="pane-order" aria-labelledby="tab-order" hidden></div>
+          <div class="pane" role="tabpanel" id="pane-levels" aria-labelledby="tab-levels" hidden></div>
+          <div class="pane" role="tabpanel" id="pane-matrix" aria-labelledby="tab-matrix" hidden></div>
+        </aside>
+        <div class="split-h" id="splitH" role="separator" aria-orientation="horizontal" aria-label="Lower panel height" tabindex="0"></div>
+        <section class="drawer" id="drawer">
+          <div class="tabs" role="tablist" aria-label="Lists" id="drawerTabs">
+            <button role="tab" type="button" data-tab="signals" id="tab-signals" aria-controls="pane-signals">Study signals</button>
+            <button role="tab" type="button" data-tab="trades" id="tab-trades" aria-controls="pane-trades">Demo trades</button>
+            <span class="gap"></span><span class="drawer-note" id="drawerNote"></span>
+            <button class="tool" type="button" id="drawerBtn" aria-label="Open or close this panel"><svg class="ico"><use href="#i-chev" /></svg></button>
+          </div>
+          <div class="pane" role="tabpanel" id="pane-signals" aria-labelledby="tab-signals"></div>
+          <div class="pane" role="tabpanel" id="pane-trades" aria-labelledby="tab-trades" hidden></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ===================================================== THE OTHER ROOMS (built when opened) -->
+    <section class="room page" id="room-playbook" aria-label="Daily Playbook" hidden></section>
+    <section class="room page" id="room-record" aria-label="Track Record" hidden></section>
+    <section class="room page" id="room-library" aria-label="Research Library" hidden></section>
+    <section class="room page" id="room-ledger" aria-label="Trade Ledger" hidden></section>
+    <section class="room page" id="room-lab" aria-label="AI Pilot" hidden></section>
+  </main>
+
+  <footer class="foot" id="foot">
+    <p class="sign"><svg class="logo" aria-hidden="true"><use href="#logo" /></svg>Institutional Trading Terminal</p>
+    <p>A study and demo tool, not financial advice. It cannot place real orders and it does not promise profit. Market data by Biquote, Deriv and Binance is good for study, but it is not an official exchange price. ICT ideas belong to The Inner Circle Trader; this site is not connected to ICT. Your demo account and your settings stay in your own browser.</p>
+  </footer>
+
+  <!-- market search -->
+  <dialog class="finder" id="finder" aria-label="Find a market"></dialog>
+  <!-- Newswire -->
+  <dialog class="wire" id="wire" aria-labelledby="wireTitle"></dialog>
+  <!-- Control Room -->
+  <dialog class="control" id="control" aria-labelledby="controlTitle"></dialog>
+  <!-- small question box -->
+  <dialog class="ask" id="ask"></dialog>
+
+  <!-- why a trade was made and how it ended -->
+  <dialog class="story" id="story" aria-labelledby="storyTitle"></dialog>
+  <dialog class="welcome" id="welcome" aria-labelledby="wlQ"></dialog>
+  <div class="toasts" id="toasts" role="status" aria-live="polite" popover="manual"></div>
+
+  <script src="ict_engine.js?v=c8d422b0"></script>
+  <script src="range_engine.js?v=c8d422b0"></script>
+  <script src="trend_engine.js?v=c8d422b0"></script>
+  <script src="proof_data.js?v=c8d422b0"></script>
+  <script src="feeds.js?v=c8d422b0"></script>
+  <script src="markets_data.js?v=c8d422b0"></script>
+  <script src="markets.js?v=c8d422b0"></script>
+  <script src="news_radar.js?v=c8d422b0"></script>
+  <script src="sound_fx.js?v=c8d422b0"></script>
+  <script src="adaptive_memory.js?v=c8d422b0"></script>
+  <script src="account.js?v=c8d422b0"></script>
+  <script src="charts.js?v=c8d422b0"></script>
+  <script src="chart_renderer.js?v=c8d422b0"></script>
+  <script src="proof.js?v=c8d422b0"></script>
+  <script src="core.js?v=c8d422b0"></script>
+  <script src="look.js?v=c8d422b0"></script>
+  <script src="lit.js?v=c8d422b0"></script>
+  <script src="watch.js?v=c8d422b0"></script>
+  <script src="glass.js?v=c8d422b0"></script>
+  <script src="panels.js?v=c8d422b0"></script>
+  <script src="finder.js?v=c8d422b0"></script>
+  <script src="library_data.js?v=c8d422b0"></script>
+  <script src="books_data.js?v=c8d422b0"></script>
+  <script src="shelf.js?v=c8d422b0"></script>
+  <script src="library.js?v=c8d422b0"></script>
+  <script src="blueprint.js?v=c8d422b0"></script>
+  <script src="floor.js?v=c8d422b0"></script>
+  <script src="desk.js?v=c8d422b0"></script>
+  <script src="playbook.js?v=c8d422b0"></script>
+  <script src="ledger.js?v=c8d422b0"></script>
+  <script src="night_school.js?v=c8d422b0"></script>
+  <script src="night_shift.js?v=c8d422b0"></script>
+  <script src="mind_day.js?v=c8d422b0"></script>
+  <script src="pilot_core.js?v=c8d422b0"></script>
+  <script src="pilot_data.js?v=c8d422b0"></script>
+  <script src="senses.js?v=c8d422b0"></script>
+  <script src="pilot.js?v=c8d422b0"></script>
+  <script src="quant_lab.js?v=c8d422b0"></script>
+  <script src="trade_card.js?v=c8d422b0"></script>
+  <script src="flow_page.js?v=c8d422b0"></script>
+  <script src="pilot_page.js?v=c8d422b0"></script>
+  <script src="trade_story.js?v=c8d422b0"></script>
+  <script src="welcome.js?v=c8d422b0"></script>
+  <script src="app.js?v=c8d422b0"></script>
+</body>
+</html>

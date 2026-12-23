@@ -1,0 +1,42 @@
+/* Institutional Trading Terminal // The story of a trade
+   A window with the chart on the left and five questions on the right. The question you read lights up its part of the chart.
+   On a phone it fills the screen and the chart stays on top while the text runs below. */
+
+.story { margin: auto; width: min(1280px, calc(100vw - 40px)); max-width: none; height: min(840px, calc(100dvh - 40px)); max-height: none; padding: 0; overflow: hidden; border-radius: var(--r); background: var(--panel); }
+.story[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.42fr) minmax(360px, 1fr); animation: rise .45s var(--out); }
+
+/* ============================================================ 1. the head: which trade, what came out */
+.st-h { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px clamp(18px, 2.4vw, 40px); padding: 22px 18px 18px 32px; border-bottom: 1px solid var(--line); }
+.st-t h2 { font-size: clamp(28px, 2.7vw, 42px); line-height: 1.08; outline: none; } .st-t p { margin-top: 5px; color: var(--muted); font-size: 15.5px; line-height: 1.35; }
+.st-r { display: grid; justify-items: end; } .st-r strong { font: var(--hw) clamp(30px, 2.9vw, 46px)/1 var(--tall); letter-spacing: -.03em; white-space: nowrap; } .st-r span { margin-top: 5px; font-size: 15.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-n { display: flex; align-items: center; } .st-n .tool:disabled { opacity: .32; } .st-n .tool:disabled:hover { background: none; } .st-n .prev .ico { transform: rotate(90deg); } .st-n .next .ico { transform: rotate(-90deg); }
+
+/* ============================================================ 2. the picture and its numbers */
+.st-p { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; min-width: 0; padding: 20px 26px 24px 32px; }
+.st-c { position: relative; min-height: 0; } .st-c canvas { position: absolute; touch-action: pan-y; } .st-w { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 12%; text-align: center; color: var(--muted); } .st-w[hidden] { display: none; }
+.st-x { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 22px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); } .st-x dt { font-size: 14.5px; color: var(--muted); } .st-x dd { font-size: 14px; line-height: 1.35; color: var(--muted); } .st-x dd.num { margin-top: 1px; font: var(--hw) clamp(18px, 1.45vw, 22px)/1.25 var(--tall); letter-spacing: -.02em; color: var(--text); white-space: nowrap; } .st-x dd { white-space: nowrap; }
+.st-a { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; } .st-a .btn[hidden] { display: none; }
+
+/* ============================================================ 3. the questions */
+.st-b { position: relative; overflow: auto; padding: 24px 34px 40px 30px; border-left: 1px solid var(--line); outline-offset: -4px; }
+.st-v { padding-bottom: 22px; } .st-v p:first-child { font: var(--hw) clamp(21px, 1.7vw, 26px)/1.22 var(--tall); letter-spacing: var(--htrack); text-wrap: balance; } .st-v p + p { margin-top: 7px; color: var(--muted); }
+.st-b section { padding: 20px 0 22px; border-top: 1px solid var(--line); } .st-b h3 { font-size: clamp(20px, 1.55vw, 23px); line-height: 1.25; } .st-b h3 button { width: 100%; min-height: 30px; text-align: left; font: inherit; letter-spacing: inherit; color: var(--muted); transition: color .25s; } .st-b h3 button:hover, .st-b section.on h3 button { color: var(--text); }
+.st-q { display: grid; gap: 11px; margin-top: 9px; line-height: 1.46; } .st-q p b { font-weight: var(--wb); } .st-q .dim { font-size: 15px; } .st-q blockquote { font-size: 1.12em; line-height: 1.4; } .st-q blockquote::before { content: "“"; } .st-q blockquote::after { content: "”"; }
+.st-f { display: grid; gap: 9px; margin: 2px 0; } .st-f > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 13px; line-height: 1.38; } .st-f .ring { margin-top: calc(.69em - 10px); }
+.st-l { display: grid; } .st-l > div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(96px, auto); gap: 14px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); } .st-l > div:last-child { border-bottom: 1px solid var(--line); } .st-l dt, .st-l dd:last-child { color: var(--muted); font-size: 15px; } .st-l dd:last-child { text-align: right; } .st-l dd.num { font-weight: var(--wb); }
+
+/* ============================================================ 4. the way in, wherever a trade stands */
+
+/* ============================================================ 5. smaller screens */
+@media (max-width: 980px) {
+  .story { width: 100vw; height: 100dvh; margin: 0; border-radius: 0; overflow: auto; overscroll-behavior: contain; } .story[open] { display: block; }
+  .st-h { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; padding: 16px 12px 14px 20px; } .st-t { grid-column: 1; } .st-n { grid-column: 2; grid-row: 1; align-self: start; } .st-r { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; }
+  .st-p { display: contents; } .st-c { position: sticky; top: 0; z-index: 2; height: clamp(236px, 38dvh, 420px); padding: 0; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 16px 26px -22px rgb(0 0 0 / .5); } .st-c::before { content: ""; position: absolute; inset: 0; background: var(--panel); }
+  .st-x { display: grid; margin: 0 20px; padding: 18px 0; border-top: 0; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); } .st-a { margin: 0 20px 22px; }
+  .st-b { overflow: visible; padding: 22px 20px 48px; border-left: 0; border-top: 1px solid var(--line); } .st-b section { scroll-margin-top: calc(clamp(236px, 38dvh, 420px) + 12px); }
+}
+@media (max-width: 480px) { .st-t h2 { font-size: 27px; } .st-a .btn { flex: 1 1 auto; padding: 0 16px; } .st-l > div { grid-template-columns: minmax(0, 1fr) auto auto; } }
+@media (max-height: 700px) and (min-width: 981px) { .st-h { padding-block: 14px; } .st-p { padding-block: 14px 16px; } .st-x { margin-top: 12px; padding-top: 12px; } .st-a { margin-top: 14px; } }
+@media (min-width: 981px) { body:has(#story[open]) .toasts.toasts { right: 26px; bottom: 26px; } }
+@media print { .story { display: none; } }
+.t-list td > .btn + .btn { margin-left: 8px; }
