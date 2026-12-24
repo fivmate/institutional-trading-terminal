@@ -91,6 +91,24 @@ window.Senses = (function () {
       }));
     } finally { reading = false; readAt = F.now(); desksOk = ok; } if (added) A.emit('sense', 'news', added); return added;
   }
+  /* how the desks put one piece of news in the hour after it. The best headline has the number in it and says how that compares with what was expected. Gives [text, desk, address, how sure] */
+  const EARLY = /\b(ahead of|before (the|today)|await\w*|waiting for|preview|futures|to watch|what (it|this|that|to|the)|here['\u2019]?s|live|due (out|at|on|today)|will (be|show|reveal|get)|(is|are) (expected|forecast|set|likely) to|could|might|should|why|how|traders? (bet|see)|week ahead|coming up|later today|minutes until)\b|\?/i, VERSUS = /\b(expect\w*|forecasts?|estimat\w+|consensus|surpris\w+|unexpected(ly)?|predict\w+|hotter|cooler|(better|worse|higher|lower|stronger|weaker|faster|slower|more|less|fewer) than)\b/i, FIGURE = /\d\s?(%|percent|percentage|basis|bps|k\b|thousand|million|billion)|\b\d{1,3},\d{3}\b|\b(quarter|half)[- ](a[- ])?(percentage[- ])?point\b|\b(unchanged|flat)\b/i;
+  const DONE = /\b(rais(e|es|ed)|hik(e|es|ed)|cuts?|lower(s|ed)?|holds?|held|keeps?|kept|leaves?|left|approv(es|ed)|delivers?|delivered)\b.{0,60}\b(rates?|points?|borrowing costs)\b/i;
+  /* other countries publish in the same minute: Canada its jobs together with the US. Such a headline does not belong to US news */
+  const ABROAD = /\b(canad\w+|mexic\w+|brazil\w*|uk|u\.k\.|brit(ain|ish)|euro(pe\w*| ?zone| area)|german\w*|france|french|ital(y|ian\w*)|spain|spanish|swiss|switzerland|swed\w+|norw\w+|turk(ey|ish)|russia\w*|japan\w*|chin(a|ese)|indian?s?|korea\w*|taiwan\w*|australia\w*|new zealand|south africa\w*)\b/i, HOME = /\bU\.?S\.?(?![a-z])|\b(United States|America\w*|Fed|Federal Reserve|FOMC|Washington|[Nn]on-?farm)\b/, foreign = (x) => { const a = x.search(ABROAD), h = x.search(HOME); return a < 0 ? 0 : h < 0 ? 2 : a < h ? 1 : 0; };
+  async function said(ts, re, us, rate) {
+    const at = Math.min(F.now(), ts + 75 * MIN), l = DESKS.filter(([d]) => d !== 'asia.nikkei.com' && (d !== 'ecb.europa.eu' || !us) && (d !== 'federalreserve.gov' || us)), all = []; let ok = 0;
+    await Promise.all(l.map(async ([who, title]) => {
+      try {
+        const d = await F.getJSON(`https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${who}&limit=40&filter=posts_no_replies&cursor=${encodeURIComponent(new Date(at).toISOString())}`, 12e3); ok++;
+        for (const { post, reason } of d.feed || []) {
+          if (reason || !post || !post.record) continue; const t = Date.parse(post.record.createdAt), min = (t - ts) / MIN, ex = post.embed && post.embed.external; if (!(min >= -0.5 && min <= 75)) continue; const link = (ex && ex.uri) || ((post.record.facets || []).flatMap((x) => x.features || []).find((x) => x.uri) || {}).uri || '';
+          for (const s of new Set([tidy(post.record.text), tidy(ex && ex.title)])) { if (s.length < 24 || s.length > 190 || !re.test(s) || EARLY.test(s) || /\bmay\b/.test(s) || !/^https:\/\//.test(link) || (us && foreign(s) === 2)) continue; all.push([s, title, link, (FIGURE.test(s) ? 3 : 0) + (VERSUS.test(s) ? 3 : 0) + (rate ? (DONE.test(s) ? 3 : -2) : 0) - (/^(federalreserve|ecb)/.test(who) ? 3 : 0) + (min <= 20 ? 2 : min <= 45 ? 1 : 0) + (s.length <= 130 ? 0.5 : 0) - (CHAT.test(s) ? 4 : 0) - (us && foreign(s) ? 4 : 0) - (/\b(stocks|shares|wall street|dow|s&p|nasdaq|bitcoin|gold|yields?|dollar)\b/i.test(s) ? 1.5 : 0) - min / 100]); }
+        }
+      } catch (_) { /* this desk is silent for now */ }
+    }));
+    if (!ok) throw new Error('no desk answers'); all.sort((a, b) => b[3] - a[3]); const z = all[0]; return z && z[3] >= 3 ? [z[0], z[1], z[2], +z[3].toFixed(1)] : null;
+  }
   /* did the market care? Ten minutes after a headline the move is compared with what is usual in that hour */
   function react() {
     let any = false; for (const x of N.wire()) {
@@ -152,5 +170,5 @@ window.Senses = (function () {
   }
   const choose = (on) => { S.on = !!on; A.write(KEY, { ...A.read(KEY, {}), on: S.on }); if (!on) hush(); else { poll(); news(); } A.emit('sense', 'switch'); };
 
-  return { start, poll, news, people, listen, hush, choose, sum, depth, walls, scale, near, notes, has, name, crowd, flow, T, IDS, SYM, DESKS, TOPICS, topic, tidy, HALF, get big() { return big; }, get on() { return S.on; }, get at() { return polled; }, get down() { return down; }, get readAt() { return readAt; }, get desks() { return desksOk; } };
+  return { start, poll, news, said, people, listen, hush, choose, sum, depth, walls, scale, near, notes, has, name, crowd, flow, T, IDS, SYM, DESKS, TOPICS, topic, tidy, HALF, get big() { return big; }, get on() { return S.on; }, get at() { return polled; }, get down() { return down; }, get readAt() { return readAt; }, get desks() { return desksOk; } };
 })();

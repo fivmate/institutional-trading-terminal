@@ -148,13 +148,13 @@
   }
   const size = (id) => { const m = night.size && mood(id); return m ? m.last : 1; };
 
-  /* the newest range forecast of a market; the open market also uses its own live candles */
+  /* the newest expected move of a market; the open market also uses its own live candles */
   function fitOf(id) {
     const m = F.market(id), shut = id === live.id && live.m15.length ? F.closed(live.m15, Q) : [], list = shut.length > 2 ? K.join(mem[id] || [], R.moves(shut)) : mem[id] || [], end = list.length ? list[list.length - 1].t : 0, c = fits.get(id);
-    if (c && c.end === end) return c.v; const f = R.fit(list, m.kind), price = shut.length ? shut[shut.length - 1].close : lastBar[id] && lastBar[id].time === end ? lastBar[id].close : null, v = f && price ? { f, id, at: end + Q, price } : null; fits.set(id, { end, v }); return v;
+    if (c && c.end === end) return c.v; const price = shut.length ? shut[shut.length - 1].close : lastBar[id] && lastBar[id].time === end ? lastBar[id].close : null; if (!price) return null; /* its candles are still on the way: nothing to remember */ const f = R.fit(list, m.kind), v = f ? { f, id, at: end + Q, price } : null; fits.set(id, { end, v }); return v;
   }
   function cone(id = live.id, steps = 32) {
-    const v = fitOf(id); if (!v) return null; const pts = v.f.cast(steps).map((p) => ({ t: p.t, w: p.w, lo50: v.price * Math.exp(-p.w[0]), hi50: v.price * Math.exp(p.w[0]), lo: v.price * Math.exp(-p.w[1]), hi: v.price * Math.exp(p.w[1]), lo95: v.price * Math.exp(-p.w[2]), hi95: v.price * Math.exp(p.w[2]) }));
+    const v = fitOf(id); if (!v) return null; const pts = v.f.cast(steps).map((p) => ({ t: p.t, w: p.w, s: p.s, lo50: v.price * Math.exp(-p.w[0]), hi50: v.price * Math.exp(p.w[0]), lo: v.price * Math.exp(-p.w[1]), hi: v.price * Math.exp(p.w[1]), lo95: v.price * Math.exp(-p.w[2]), hi95: v.price * Math.exp(p.w[2]) }));
     return { id, at: v.at, price: v.price, mood: v.f.mood, pts };
   }
   /* fetches fresh candles for a market that is not open on the desk */

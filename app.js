@@ -9,7 +9,7 @@
   /* ============================================================ rooms */
   const NAME = { floor: 'Trading Floor', desk: 'Execution Desk', playbook: 'Daily Playbook', record: 'Track Record', library: 'Research Library', ledger: 'Trade Ledger', lab: 'AI Pilot' }, KEYS = Object.keys(NAME);
   const ROOMS = {
-    floor: window.Floor, desk: window.Desk, record: { show() { window.TrackRecord.page($('#room-record')); window.TrackRecord.redraw($('#room-record')); } },
+    floor: window.Floor, desk: window.Desk, record: { show() { const h = $('#room-record'); if (!window.TrackRecord.page(h)) window.TrackRecord.redraw(h); } },
     playbook: { show: () => window.Playbook.page($('#room-playbook')) }, library: { show: () => window.Library.page($('#room-library')), open: (a) => window.Library.open(a) }, ledger: { show: () => window.Ledger.page($('#room-ledger')) }, lab: window.PilotPage
   };
   let room = '', next = '';
@@ -19,10 +19,10 @@
     if (k === next) { if (ROOMS[k].open) ROOMS[k].open(inside()); return; } next = k; const first = !room;
     const swap = () => {
       const was = room; if (next !== k || was === k) return; /* a faster click has chosen another room */
-      if (was) { $(`#room-${was}`).hidden = true; if (ROOMS[was].hide) ROOMS[was].hide(); } room = k; document.body.dataset.room = k; $(`#room-${k}`).hidden = false; if (k === 'floor') $('#hero').append(board); else if (k === 'desk') $('#deskBoard').append(board); $$('#nav a').forEach((a) => (a.hash === '#' + k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+      if (was) { A.emit('leave', was); $(`#room-${was}`).hidden = true; if (ROOMS[was].hide) ROOMS[was].hide(); } room = k; document.body.dataset.room = k; $(`#room-${k}`).hidden = false; if (k === 'floor') $('#hero').append(board); else if (k === 'desk') $('#deskBoard').append(board); $$('#nav a').forEach((a) => (a.hash === '#' + k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
       scrollTo({ top: 0, behavior: 'instant' }); document.body.classList.remove('moved'); try { ROOMS[k].show(); if (ROOMS[k].open) ROOMS[k].open(inside()); } catch (e) { console.error(k, e); } title(); A.emit('room', k);
     };
-    if (first || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || $('#welcome').open) swap(); else { const t = document.startViewTransition(swap), skip = () => { /* a faster click or a resize ended it */ }; t.ready.catch(skip); t.finished.catch(skip); t.updateCallbackDone.catch(skip); }
+    if (first || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || $('#welcome').open) swap(); else { const t = document.startViewTransition(swap), skip = () => { /* a faster click or a resize ended it */ }; t.ready.then(() => A.emit('moving'), skip); t.finished.catch(skip); t.updateCallbackDone.catch(skip); }
   }
   addEventListener('hashchange', () => { if (Object.hasOwn(NAME, location.hash.slice(1).split('/')[0])) go(); }); addEventListener('scroll', () => document.body.classList.toggle('moved', room === 'floor' && scrollY > 24), { passive: true });
   function title() { document.title = live.price ? `${A.price(live.price)} ${live.m.name} | Institutional Trading Terminal` : `${NAME[room] ? `${NAME[room]} | ` : ''}Institutional Trading Terminal`; }
@@ -33,10 +33,11 @@
   const cells = $('#cells', board), on = () => live.id || A.lay.symbol;
   function fill() {
     const l = M.isFav(on()) ? M.favs : [on(), ...M.favs], html = l.map((id) => { const m = F.market(id); return `<button type="button" data-id="${esc(id)}" aria-pressed="${id === live.id}" title="${esc(m.name)}${M.isFav(id) ? '. Drag it to another place' : ''}"><b>${esc(m.name)}</b><span class="p num">–</span><span class="s"></span><span class="c num"></span></button>`; }).join('');
-    $('#findN', board).textContent = `${M.count().toLocaleString('en-US')} to choose from`; cells.innerHTML = html; last.clear(); l.forEach((id) => { quote(id); paintSide(id); }); room4(); inView();
+    $('#findN', board).textContent = `${M.count().toLocaleString('en-US')} to choose from`; cells.innerHTML = html; last.clear(); wide.disconnect(); for (const b of cells.children) wide.observe(b); l.forEach((id) => { quote(id); paintSide(id); }); room4(); inView();
   }
   /* is there more to the right? Measured without the arrow, because the arrow itself takes room */
   const room4 = () => { const n = $('#cellsNext', board), over = cells.scrollWidth > cells.clientWidth + (n.hidden ? 0 : n.offsetWidth + 2) + 4; if (n.hidden === over) n.hidden = !over; cells.classList.toggle('cut', over && cells.scrollWidth - cells.clientWidth - cells.scrollLeft > 8); cells.classList.toggle('cutl', over && cells.scrollLeft > 24); };
+  const wide = new ResizeObserver(() => { clearTimeout(fits); fits = setTimeout(room4, 60); });
   const inView = () => { const b = cell(live.id); if (b && cells.scrollWidth > cells.clientWidth) { const l = b.offsetLeft - cells.offsetLeft; if (l < cells.scrollLeft || l + b.offsetWidth > cells.scrollLeft + cells.clientWidth - 60) cells.scrollTo({ left: l, behavior: 'smooth' }); } };
   cells.addEventListener('scroll', room4, { passive: true }); addEventListener('resize', room4); $('#cellsNext', board).addEventListener('click', () => { const end = cells.scrollLeft + cells.clientWidth > cells.scrollWidth - 12; cells.scrollTo({ left: end ? 0 : cells.scrollLeft + cells.clientWidth * 0.8, behavior: 'smooth' }); });
   cells.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.id !== live.id) { if (window.Desk.sim.on) window.Desk.endSim(true); A.openMarket(b.dataset.id); } });
@@ -60,7 +61,7 @@
   const cell = (id) => $(`button[data-id="${CSS.escape(id || '')}"]`, cells);
   function quote(id) {
     const q = F.quotes.get(id), b = cell(id), m = F.market(id); if (!b || !q || !q.price) return; const p = id === live.id && live.price ? live.price : q.price, was = last.get(id), t = A.price(p, m), el = $('.p', b);
-    if (el.textContent !== t) { if (el.textContent.length !== t.length) { clearTimeout(fits); fits = setTimeout(room4, 60); } el.textContent = t; if (was && was !== p) { el.classList.remove('tickup', 'tickdown'); void el.offsetWidth; el.classList.add(p > was ? 'tickup' : 'tickdown'); } last.set(id, p); }
+    if (el.textContent !== t) { el.textContent = t; if (was && was !== p) { el.classList.remove('tickup', 'tickdown'); void el.offsetWidth; el.classList.add(p > was ? 'tickup' : 'tickdown'); } last.set(id, p); }
     /* yesterday's close can arrive after the price, so the day change is checked on its own */
     if (q.prev) { const c = p / q.prev - 1, e = $('.c', b), s = A.pct(c); if (e.textContent !== s) { e.textContent = s; e.className = `c num ${A.tone(c)}`; } } paintSide(id);
   }
@@ -107,7 +108,7 @@
   A.on('trade', ({ type, trade: t, late }) => {
     const s = SAY[type]; if (!s) return; const win = (t.pnl || 0) >= 0, done = type === 'stop' || type === 'close' || type === 'tp2', kind = done ? (win ? 'up' : 'down') : s[1], buy = t.side === 'BULL';
     if (!late) S.play({ open: 'placed', filled: 'placed', waiting: 'waiting', tp1: 'target', tp2: 'targets', stop: win ? 'closed' : 'stop', close: 'closed', cancel: 'cancel' }[type]);
-    P.toast(`<b>${esc(mName(t))} demo ${buy ? 'buy' : 'sell'}: ${type === 'stop' && win ? 'closed at the moved stop' : s[0]}</b>${done ? `<br>${A.usd(t.pnl || 0, true)} (${A.rText(A.account.rOf(t))})${late ? ', while this page was closed' : ''}<br><a href="#ledger" role="button" data-story="demo:${t.id}">See the whole story</a>${window.DemoAccount.mine(t) ? `<br><a href="#ledger" data-journal="${t.id}">Write two sentences in the journal</a>` : ''}` : type === 'cancel' && t.note ? `<br>${esc(t.note)}` : type === 'open' || type === 'filled' ? `<br><a href="#ledger" role="button" data-story="demo:${t.id}">Why this trade?</a>` : ''}`, kind, done || type === 'filled' ? 9000 : undefined, ['open', 'filled', 'tp1', 'tp2', 'stop', 'close'].includes(type) ? art((W) => W.picture(type, t, window.DemoAccount.mine(t))) : null);
+    P.toast(`<b>${esc(mName(t))} demo ${buy ? 'buy' : 'sell'}: ${type === 'stop' && win ? 'closed at the moved stop' : s[0]}</b>${done ? `<br>${A.usd(t.pnl || 0, true)} (${A.rText(A.account.rOf(t))})${late ? ', while this page was closed' : ''}<br><a href="#ledger" role="button" data-story="demo:${t.id}">See the whole story</a>${window.DemoAccount.mine(t) ? `<br><a href="#ledger" data-journal="${t.id}">Write two sentences in the journal</a>` : ''}` : type === 'cancel' && t.note ? `<br>${esc(t.note)}` : type === 'waiting' ? `<br>${buy ? 'Buy' : 'Sell'} at ${A.price(t.entry, F.market(A.account.idOf(t)))}. It waits until ${A.full(t.expires)}.` : type === 'open' || type === 'filled' ? `<br><a href="#ledger" role="button" data-story="demo:${t.id}">Why this trade?</a>` : ''}`, kind, done || type === 'filled' ? 9000 : undefined, ['open', 'filled', 'tp1', 'tp2', 'stop', 'close'].includes(type) ? art((W) => W.picture(type, t, window.DemoAccount.mine(t))) : null);
     if (done && N.post({ tag: tagFor(F.market(A.account.idOf(t)) || live.m), source: 'Terminal', text: `${mName(t)} demo ${buy ? 'buy' : 'sell'} finished ${A.rText(A.account.rOf(t))}`, key: `tr_${t.id}` })) P.badge();
   });
   A.on('pilot', (text) => { window.Floor.note('pilot', `<b>AI Pilot</b>: ${esc(text.charAt(0).toLowerCase() + text.slice(1))}`); });
@@ -116,12 +117,12 @@
     const L = window.Pilot, v = L.view; if (what === 'demo' && x && x.demo && x.demo !== 'in') { window.Floor.note('pilot', `<b>AI Pilot</b>: ${esc(L.nameOf(x.id))} was not placed. ${esc(x.demo)}`); return; } if (what !== 'done' || !v || !x.length) return;
     const l = window.PilotPage.chosen(), one = (b) => `${b.q.side > 0 ? 'Buy' : 'Sell'} ${L.nameOf(b.id)}`, text = `studied ${35 - L.missing.length} markets. ${l.length ? `${l.length > 1 ? 'Its picks' : 'Its pick'}: ${l.map(one).join(', ')}` : 'Nothing good enough today, so it waits'}`;
     for (const b of l.slice().reverse()) if (N.post({ tag: tagFor(F.market(b.id)), source: 'AI Pilot', text: `${one(b)}, ${L.WAY[b.way][0].toLowerCase()}.${b.q.en ? ` Stop ${A.price(b.q.en - b.q.side * b.q.risk, F.market(b.id))}.` : ''} A practice idea, not advice.`, key: `mind_${v.day}_${b.id}` })) P.badge(); if (!l.length) N.post({ tag: 'MACRO', source: 'AI Pilot', text: 'No trade today. Nothing was good enough.', key: `mind_${v.day}` });
-    window.Floor.note('pilot', `<b>AI Pilot</b>: ${esc(text)}`); if ($('#welcome').open) return; S.play('mind'); if (room !== 'lab') P.toast(`<b>The AI Pilot ${esc(text)}.</b><br><a href="#lab">See the reasons</a>`, 'up', 9000);
+    window.Floor.note('pilot', `<b>AI Pilot</b>: ${esc(text)}`); if ($('#welcome').open) return; S.play('mind'); if (room !== 'lab') P.toast(`<b>The AI Pilot ${esc(text)}.</b><br><a href="#lab">See the reasons</a>`, 'up low', 9000);
   });
   /* something rare happened in a market: the senses noticed it */
   A.on('sense', (what, x) => { if (what === 'note') { window.Floor.note('pilot', `<b>AI Pilot</b>: ${esc(x.text)}`); if (x.kind === 'move' && N.post({ tag: tagFor(F.market(x.id)), source: 'AI Pilot', text: x.text, key: `note_${x.t}` })) P.badge(); } else if (what === 'news') { P.badge(); A.emit('wire-news', x); } });
   /* the Night Shift finished its study of the day */
-  A.on('night', (what) => { const n = window.NightShift && window.NightShift.nights.slice(-1)[0]; if (what !== 'done' || !n || F.now() - n.t > 6e4) return; const text = `read ${n.k} markets and ${n.n ? `added ${n.n} new setup${n.n === 1 ? '' : 's'}` : 'found no new setup to add'}${n.g[0] ? `. ${n.g[2]} of ${n.g[0]} range forecasts held` : ''}`; S.play('night'); P.toast(`<b>The day is studied.</b> The bot ${text}.${room === 'lab' ? '' : ' <a href="#lab/study">Open the Quant Lab</a>'}`, 'up', 9000); window.Floor.note('night', `<b>Quant Lab</b>: ${text}`); });
+  A.on('night', (what) => { const n = window.NightShift && window.NightShift.nights.slice(-1)[0]; if (what !== 'done' || !n || F.now() - n.t > 6e4) return; const text = `read ${n.k} markets and ${n.n ? `added ${n.n} new setup${n.n === 1 ? '' : 's'}` : 'found no new setup to add'}${n.g[0] ? `. ${n.g[2]} of ${n.g[0]} expected moves held` : ''}`; S.play('night'); P.toast(`<b>The day is studied.</b> The bot ${text}.${room === 'lab' ? '' : ' <a href="#lab/study">Open the Quant Lab</a>'}`, 'up', 9000); window.Floor.note('night', `<b>Quant Lab</b>: ${text}`); });
   A.on('news', (e, left) => { if (window.Alerts.covers(e)) return; S.play('news'); P.toast(`<b>${esc(e.title)} in ${left} minutes</b><br>${A.rules.newsGuard && e.impact === 'HIGH' ? 'The News Shield holds new signals back.' : 'Prices can jump.'}`, '', 12000); }); A.on('wire', (n) => { S.play('headline'); P.toast(`<b>${n} new headline${n > 1 ? 's' : ''}</b> on the Newswire.`); });
   /* the bell of the New York open. Only at the very second, and only in the tab that looks after the trades */
   let rang = 0; A.on('second', (t) => { const p = E.ny(t); if (p.mins !== 570 || rang === p.day) return; rang = p.day; if (t % 6e4 < 3000 && A.lead && E.marketOpen(t, 'stock') && !N.forMarket('QQQ').some((e) => e.allDay && E.ny(e.ts + 432e5).day === p.day)) S.play('bell'); });
@@ -129,15 +130,19 @@
   /* ============================================================ the small sounds under your hand: a switch, a star, a tab, a tool */
   document.addEventListener('change', (e) => { const el = e.target; if (el.matches('input[role="switch"]') && el.dataset.sound !== 'on') S.play(el.checked ? 'on' : 'off'); });
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('button, a'); if (!b || b.closest('dialog.bk') || b.dataset.themePick || b.dataset.play || b.id === 'soundBtn') return;
+    const b = e.target.closest && e.target.closest('button, a'); if (!b || b.closest('dialog.bk') || b.dataset.lookPick || b.dataset.dayPick || b.dataset.play || ['soundBtn', 'dayBtn', 'artBtn'].includes(b.id)) return;
     if (b.matches('.star, [data-fav]')) S.play(b.getAttribute('aria-pressed') === 'true' ? 'off' : 'on'); else if (b.matches('.rooms-nav a, [role="tab"], .seg button, .tool, .pick, [data-tf], .cells button')) S.play('tick');
   }, true);
 
   /* ============================================================ keyboard */
+  /* the frame around a button is for people who walk with the keyboard. After a press with a finger or the mouse it stays away, also when a window opens and gives the keys to one of its buttons */
+  const by = (v) => { if (document.documentElement.dataset.by !== v) document.documentElement.dataset.by = v; };
+  addEventListener('pointerdown', () => by('hand'), true); addEventListener('keydown', (e) => { if (e.key === 'Tab' || (/^(Arrow|Home|End|Page)/.test(e.key) && e.target.id !== 'chart')) by('keys'); }, true);
   addEventListener('keydown', (e) => {
     const t = e.target, typing = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && !['checkbox', 'range', 'button'].includes(t.type), dialog = $('dialog[open]'), k = e.key.toLowerCase(); if ((k === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) || (k === '/' && !typing && !dialog && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); if (!$('#finder').open) window.Finder.open(); return; } if (dialog || typing) return; const D = window.Desk, on = room === 'desk' && D.chart;
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (/^[1-7]$/.test(k)) { location.hash = KEYS[+k - 1]; return; } if (k === 'n') { P.openWire(); return; } if (k === 't') { const L = window.Look; L.turn(undefined, $(`[data-theme-pick="${L.light() ? 'chronograph' : 'daylight'}"]`)); return; }
+      if (/^[1-7]$/.test(k)) { location.hash = KEYS[+k - 1]; return; } if (k === 'n') { P.openWire(); return; } if (k === 't' || k === 'l') { $(k === 't' ? '#dayBtn' : '#artBtn').click(); return; }
+      if (on && k === 'f') { $('#fullBtn').click(); e.preventDefault(); return; }
       if (on && k === 'escape') { D.tool('cross'); D.chart.esc(); } else if (on && (k === 'delete' || k === 'backspace')) { D.chart.remove(); e.preventDefault(); } else if (on && D.sim.on && k === 'arrowright' && t.getAttribute('role') !== 'tab' && t.getAttribute('role') !== 'separator') { D.play(false); D.step(); e.preventDefault(); }
       return;
     }

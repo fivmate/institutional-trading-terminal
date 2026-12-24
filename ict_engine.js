@@ -644,7 +644,7 @@
       /* a wide Asian range has often used up what London could move. The lessons then skip London, here it costs ten points */
       const wideAsia = !!(L && L.adr && L.sess.asia && L.sess.asia.done && tc.session.id === 'london' && L.sess.asia.hi - L.sess.asia.lo > L.adr.v * 0.5);
       const timeOk = !tc.block;
-      say('time', 'Right time of day', timeOk ? (tc.prime ? true : null) : false, tc.block ? tc.block.text : `${tc.label}${wideAsia ? ', but Asia already moved a lot: 10 points off' : ''}`, timeOk ? (tc.prime ? add(4) : 0) + (tc.silver || tc.macro ? add(2) : 0) : 0);
+      say('time', 'Right time of day', timeOk ? (tc.prime ? true : null) : false, tc.block ? tc.block.text : `${tc.label}${wideAsia ? ', but Asia already moved a lot: 10 points off' : ''}`, (timeOk ? (tc.prime ? add(4) : 0) + (tc.silver || tc.macro ? add(2) : 0) : 0) - (wideAsia ? 10 : 0));
 
       let stop = null, risk = null, tp1 = null, tp2 = null, clean = true, costR = 0, aim = null, road = null;
       if (entry != null) {
@@ -657,7 +657,7 @@
         /* high or low resistance run: how many old highs and lows stand between the entry and the first target. Shown, never scored: it made no difference in the tests */
         let k = 0; for (const Q of [S.highs, S.lows]) for (const q of Q) if (q.i > i - 160 && q.p > entry && q.p < tp1) k++; road = { n: k, kind: k <= 3 ? 'low' : k >= 10 ? 'high' : 'mid' };
       }
-      say('path', 'Clear road to the target', entry == null ? null : clean, entry == null ? '–' : `${clean ? 'No' : 'An'} opposite gap in the way. ${road.n ? `${road.n} old high${road.n > 1 ? 's' : ''} or low${road.n > 1 ? 's' : ''} to pass` : 'No old high or low to pass'}${road.kind === 'mid' ? '' : `: ${road.kind} resistance`}`, 0);
+      say('path', 'Clear road to the target', entry == null ? null : clean, entry == null ? '–' : `${clean ? 'No' : 'An'} opposite gap in the way. ${road.n ? `${road.n} old high${road.n > 1 ? 's' : ''} or low${road.n > 1 ? 's' : ''} to pass` : 'No old high or low to pass'}${road.kind === 'mid' ? '' : `: ${road.kind} resistance`}`, clean ? 0 : -12);
 
       /* helpers: small bonuses only */
       let bonus = 0; const notes = [];
@@ -675,6 +675,7 @@
       if (!clean) score -= 12;
       if (isChop) score -= 36;
       if (wideAsia) score -= 10;
+      const held = !biasOk && score > 55 ? 'bias' : !timeOk && score > 60 ? 'time' : score > 98 ? 'top' : ''; /* what holds the score down, for the words beside it */
       if (!timeOk) score = Math.min(score, 60);
       if (!biasOk) score = Math.min(score, 55);
       score = Math.max(0, Math.min(98, Math.round(score)));
@@ -684,7 +685,7 @@
       if (!ready) why = tc.block ? tc.block.text : bias.dir === 0 ? 'No clear bigger direction' : !biasOk ? 'Against the bigger direction' : !raidOk ? (buy ? 'Waiting for a sweep of lows' : 'Waiting for a sweep of highs') : !sh ? 'Swept. Waiting for a shift' : !z ? 'Shifted. Waiting for a fresh gap' : isChop ? 'Seek and destroy: both sides are being raided' : !clean ? 'Opposite gap blocks the way' : !costOk ? `Fees would eat ${Math.round(costR * 100)}% of the risk` : !sizeOk ? 'Stop would be too wide' : !halfOk ? `Price is in the ${buy ? 'expensive' : 'cheap'} half of the range` : !aimOk ? 'No old high or low in reach to aim at' : r.used ? 'This sweep was already used' : 'Not enough points yet';
       let model = 'Sweep + shift';
       if (uni) model = 'Unicorn'; else if (fp) model = 'First presented gap'; else if (tc.silver) model = 'Silver Bullet'; else if (r && r.w >= 3 && (tc.session.id === 'london' || (tc.ny.mins >= 510 && tc.ny.mins < 630))) model = 'Judas swing';
-      return { s, side: buy ? 'BULL' : 'BEAR', score, parts, ready, why, model, entry, stop, risk, tp1, tp2, costR, notes, smt: sm, chop: isChop, zone, raid: r, draw: S.draw, road };
+      return { s, side: buy ? 'BULL' : 'BEAR', score, need: set.minScore, held, parts, ready, why, model, entry, stop, risk, tp1, tp2, costR, notes, smt: sm, chop: isChop, zone, raid: r, draw: S.draw, road };
     }
 
     /* ---- one closed candle ---- */
@@ -720,7 +721,7 @@
         entry: s * e.entry, sl: s * e.stop, tp1: s * e.tp1, tp2: s * e.tp2, risk: e.risk, costR: e.costR, notes: e.notes, raid: e.raid.name, draw: e.draw ? e.draw.name : null,
         session: tc.label, expires: now + hold, st: 'ARMED', r: null, miss: e.parts.filter((x) => x.id !== 'extra' && x.ok !== true).map((x) => x.id),
         /* the rules as they stood at this moment. The setup check and the story show these, not the rules of a later candle */
-        rules: { parts: e.parts.map(({ id, name, ok, detail }) => ({ id, name, ok, detail })), raid: { name: R.name, from: R.from, p: s * R.ext, t: C[R.x].time }, zone: e.zone ? { top: e.zone.top, bot: e.zone.bot, t: e.zone.t } : null }
+        rules: { need: e.need, held: e.held, parts: e.parts.map(({ id, name, ok, detail, pts }) => ({ id, name, ok, detail, pts })), raid: { name: R.name, from: R.from, p: s * R.ext, t: C[R.x].time }, zone: e.zone ? { top: e.zone.top, bot: e.zone.bot, t: e.zone.t } : null }
       };
       e.raid.used = true;
       signals.push(active);

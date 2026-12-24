@@ -45,11 +45,11 @@ window.App = (function () {
 
   /* ============================================================ settings (old saved choices are kept) */
   const SET0 = { timezone: 'America/New_York', timeFormat: '24h', dateFormat: 'MMM DD', showSeconds: false, showGrid: true, showName: false, showCrosshair: true, showPriceLine: true, showClosedTrades: true, showTradePnl: true, allZones: false };
-  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = { ...E.DEFAULTS, ...read('ict_v5_engine', {}) }, look = { theme: '', candles: 'theme', custom: null, ...read('ict_v5_look', {}) };
+  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = { ...E.DEFAULTS, ...read('ict_v5_engine', {}) }, look = { theme: '', candles: 'theme', shape: 'full', custom: null, ...read('ict_v5_look', {}) };
   if (N.prefs().shieldEnabled === false) rules.newsGuard = false;
   /* TFS: the five the Autopilot may follow. ALL: every timeframe there is. lay.tfs: the ones you keep in the bar */
   const ALL = Object.keys(F.TF), TFS = ['1m', '5m', '15m', '1h', '4h'], BAR = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'], WORD = { '1d': 'Day', '1w': 'Week', '1M': 'Month' }, tfName = (tf) => WORD[tf] || tf, lay = { symbol: null, tf: '5m', rightWidth: 312, rightCollapsed: false, bottomHeight: 210, bottomCollapsed: false, rightTab: 'setup', bottomTab: 'signals', ...read('ict_v3_layout', {}) };
-  if (!F.market(lay.symbol)) lay.symbol = E.marketOpen(Date.now(), 'index') ? 'QQQ' : 'BTCUSDT';
+  if (!F.market(lay.symbol) || M.fresh) lay.symbol = E.marketOpen(Date.now(), 'metal') ? 'XAU/USD' : 'BTCUSDT';
   if (!ALL.includes(lay.tf)) lay.tf = '5m'; lay.tfs = ALL.filter((x) => (Array.isArray(lay.tfs) && lay.tfs.length ? lay.tfs : BAR).includes(x)); if (!lay.tfs.length) lay.tfs = BAR;
   if (lay.lowSet == null) lay.lowSet = ![180, 210].includes(+lay.bottomHeight || 210); lay.rightWidth = [0, 356].includes(+lay.rightWidth || 0) ? 312 : clamp(+lay.rightWidth, 296, 560); lay.bottomHeight = clamp(+lay.bottomHeight || 210, 120, 460);
   if (!['setup', 'order', 'levels', 'matrix'].includes(lay.rightTab)) lay.rightTab = 'setup'; if (!['signals', 'trades'].includes(lay.bottomTab)) lay.bottomTab = 'signals';
@@ -66,7 +66,7 @@ window.App = (function () {
   const pct = (v, d = 2) => (Number.isFinite(v) ? `${none(v * 100, d) ? '' : v < 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(d)}%` : '–');
   const usd = (v, sign) => (Math.abs(v) < 0.005 ? '$0.00' : `${v < 0 ? '−' : sign ? '+' : ''}$${nf(2).format(Math.abs(v))}`);
   const rText = (v) => `${none(v, 2) ? '' : v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}R`;
-  const CITY = { 'Asia/Dhaka': 'Dhaka', 'Europe/London': 'London', UTC: 'UTC', 'America/Chicago': 'Chicago', 'Asia/Dubai': 'Dubai', 'Asia/Tokyo': 'Tokyo', local: 'this computer' };
+  const CITY = { 'Asia/Dhaka': 'Dhaka', 'Europe/London': 'London', UTC: 'UTC', 'America/Chicago': 'Chicago', 'Asia/Dubai': 'Dubai', 'Asia/Tokyo': 'Tokyo', local: 'this device' };
   const city = () => CITY[set.timezone] || ''; /* empty: the page itself shows New York time */
   const inNY = (s) => (city() && /\b\d{1,2}:\d\d\b/.test(s) && !/New York time/.test(s) ? `${s} New York time` : s), nyName = (s) => (city() ? `NY ${s.charAt(0).toLowerCase()}${s.slice(1)}` : s);
   const time = (t, sec) => window.Clock.time(t, set, sec), date = (t) => window.Clock.date(t, set), full = (t) => window.Clock.full(t, set);
@@ -250,8 +250,9 @@ window.App = (function () {
   /* how much the bot may do. watch: only ideas. practice: also practice trades beside the account. trade: also demo orders. What it trades is decided in pilot.js */
   const BOT = 'ict_v6_bot', bot = { get level() { return account.rules.autopilot ? 'trade' : read(BOT, {}).level === 'watch' ? 'watch' : 'practice'; }, choose(k) { write(BOT, { ...read(BOT, {}), level: k === 'watch' ? 'watch' : 'practice' }); account.setRules({ autopilot: k === 'trade' }); emit('pilot-switch'); emit('bot', k); pilot(); } };
   const resting = () => { const s = account.rules.xmasRest && E.season(F.now()); return s && s.id === 'xmas' ? 'It rests in Christmas week, like the lessons' : null; };
+  const alone = new Set(); /* signals that were left alone are named once, also after another timeframe was open */
   function pilot() {
-    const g = live.view && live.view.signal; if (!lead || !g || g.st !== 'ARMED' || !account.rules.autopilot || !account.rules.signals) return; const stop = strange() || guard() || resting() || (live.second || live.aid ? 'The main price source is slow. It waits for its candles' : null) || (window.Blueprint ? window.Blueprint.veto(live.m, F.now()) : null) || (window.NightShift ? window.NightShift.veto(g) : null), r = stop ? { skip: stop } : account.autopilot(g, { market: live.m, tf: live.tf, price: live.price, priceAt: live.at, pausedMins: N.pausedFor(), story: () => window.TradeStory.snap({ m: live.m, tf: live.tf, view: live.view, bars: live.bars, side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, plan: true, signal: g }) });
+    const g = live.view && live.view.signal; if (!lead || !g || g.st !== 'ARMED' || !account.rules.autopilot) return; if (!account.rules.signals) { const k = `${live.id}|${live.tf}|${g.id}`; if (!alone.has(k)) { alone.add(k); emit('pilot', `Left the ${live.m.name} ${live.tf} study signal alone, because following them is switched off`, g); } return; } const stop = strange() || guard() || resting() || (live.second || live.aid ? 'The main price source is slow. It waits for its candles' : null) || (window.Blueprint ? window.Blueprint.veto(live.m, F.now()) : null) || (window.NightShift ? window.NightShift.veto(g) : null), r = stop ? { skip: stop } : account.autopilot(g, { market: live.m, tf: live.tf, price: live.price, priceAt: live.at, pausedMins: N.pausedFor(), story: () => window.TradeStory.snap({ m: live.m, tf: live.tf, view: live.view, bars: live.bars, side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, plan: true, signal: g }) });
     const text = r.skip || 'Demo order placed'; if (text !== live.pilot && r.skip !== 'Already placed') { live.pilot = text; emit('pilot', text, g); }
   }
   /* big news ahead: waiting Autopilot orders are taken out */
@@ -283,11 +284,12 @@ window.App = (function () {
   addEventListener('online', () => { soil(); settle(); sweep(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastMin = -1; second(); } });
 
   async function start() {
-    F.syncClock(); await F.checkBroker(); soil(); elect();
+    const clock = F.syncClock(); await F.checkBroker(); soil(); elect();
     /* the board follows the tested eight, your favourites, the open market and every market with an open trade */
-    const follow = () => F.follow([...M.favs, lay.symbol, ...account.watch().keys(), ...(window.Pilot ? window.Pilot.ids() : [])]); follow(); on('open', follow); on('account', (w) => { if (w !== 'price') follow(); }); on('mind', (w) => { if (w === 'done' || w === 'ready') follow(); }); M.onFavs(() => { follow(); emit('favs'); setTimeout(scan, 1500); }); setTimeout(() => M.refresh().then((ok) => ok && emit('favs')), 12e3);
+    const follow = () => F.follow([...M.favs, lay.symbol, ...account.watch().keys(), ...(window.Pilot ? window.Pilot.ids() : [])]); follow(); on('open', follow); on('account', (w) => { if (w !== 'price') follow(); }); on('mind', (w) => { if (w === 'done' || w === 'ready') follow(); }); M.onFavs(() => { follow(); emit('favs'); setTimeout(scan, 1500); }); { let n = 0; const all = () => { const p = E.ny(F.now()), open = p.wd >= 1 && p.wd <= 5 && p.mins >= 480 && p.mins < 630; if ((open || F.pace > 2500) && n++ < 15) return setTimeout(all, 60e3); M.refresh().then((ok) => ok && emit('favs')); }; setTimeout(all, 12e3); }
     F.board((id, q, isLive) => { if (isLive && id !== live.id) feedTrades(id, q.price, q.aid); emit('quote', id, q, isLive); });
-    openMarket(); setInterval(second, 1000); second(); setTimeout(scan, 9000);
+    /* is the clock of the PC ahead, the running candle looks finished. So the chart is opened once more with the right time */
+    if (!F.synced) clock.then((d) => { if (d < -5000) openMarket(); }); openMarket(); setInterval(second, 1000); second(); setTimeout(scan, 9000);
     const wire = async () => { if (N.wireUrl()) { const r = await N.pollWire(); if (r.added) emit('wire', r.added); } }; wire(); setInterval(wire, 45e3);
   }
 

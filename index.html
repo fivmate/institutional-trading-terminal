@@ -3,40 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#121316" />
-  <meta name="description" content="Live markets, a plan for every day, 622 lessons and a demo account. A study tool, not financial advice." />
+  <meta name="theme-color" content="#0c0d0e" />
+  <meta name="description" content="Institutional Trading Terminal: live market, daily plan, ICT study signals and a demo account." />
   <title>Institutional Trading Terminal</title>
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="icons/icon-touch.png" />
-  <script>if (location.protocol !== 'file:') { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.append(l); }</script>
-  <meta name="apple-mobile-web-app-title" content="Terminal" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Institutional Trading Terminal" />
-  <meta property="og:title" content="Institutional Trading Terminal" />
-  <meta property="og:description" content="Live markets, a plan for every day, 622 lessons and a demo account. A study tool, not financial advice." />
-  <meta name="twitter:card" content="summary_large_image" />
-  <link rel="canonical" href="https://fivmate.github.io/institutional-trading-terminal/" />
-  <meta property="og:url" content="https://fivmate.github.io/institutional-trading-terminal/" />
-  <meta property="og:image" content="https://fivmate.github.io/institutional-trading-terminal/icons/preview.jpg?v=d3236c01" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Institutional Trading Terminal: a watch that shows the trading hours of New York" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230f1115'/%3E%3Cpath d='M4 20h6v8H4zM12 6h6v20h-6zM20 4h6v8h-6z' fill='%23f5f1eb'/%3E%3Cpath d='M12 12h6v8h-6z' fill='%233c5cff'/%3E%3C/svg%3E" />
-  <!-- the theme is set before anything is painted, so the page never flashes in the other one -->
-  <script>try { var look = JSON.parse(localStorage.getItem('ict_v5_look')) || {}; document.documentElement.dataset.theme = look.theme === 'daylight' || (!look.theme && look.skin === 'ivory-light') ? 'daylight' : 'chronograph'; } catch (e) { document.documentElement.dataset.theme = 'chronograph'; }</script>
+  <!-- the look is set before anything is painted, so the page never flashes in another one. look.js does the same -->
+  <script>(function () { var o = {}, k, now = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; try { o = JSON.parse(localStorage.getItem('ict_v5_look')) || {}; } catch (e) { /* no storage */ } k = o.theme || o.skin || ''; document.documentElement.dataset.theme = /^(wire|halo)-(light|dark)$/.test(k) ? (o.auto ? k.replace(/(light|dark)$/, now) : k) : !k ? 'wire-' + now : /^(daylight|ivory-light)$/.test(k) ? 'wire-light' : 'wire-dark'; })();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Jost:wght@300..700&amp;display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=d3236c01" />
-  <link rel="stylesheet" href="floor.css?v=d3236c01" />
-  <link rel="stylesheet" href="pages.css?v=d3236c01" />
-  <link rel="stylesheet" href="desk.css?v=d3236c01" />
-  <link rel="stylesheet" href="library.css?v=d3236c01" />
-  <link rel="stylesheet" href="finder.css?v=d3236c01" />
-  <link rel="stylesheet" href="pilot.css?v=d3236c01" />
-  <link rel="stylesheet" href="welcome.css?v=d3236c01" />
-  <link rel="stylesheet" href="story.css?v=d3236c01" />
-
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@500&amp;family=Manrope:wght@200..700&amp;family=Red+Hat+Display:wght@300..700&amp;family=Red+Hat+Text:wght@300..700&amp;display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="floor.css" />
+  <link rel="stylesheet" href="pages.css" />
+  <link rel="stylesheet" href="desk.css" />
+  <link rel="stylesheet" href="library.css" />
+  <link rel="stylesheet" href="finder.css" />
+  <link rel="stylesheet" href="pilot.css" />
+  <link rel="stylesheet" href="welcome.css" />
+  <link rel="stylesheet" href="story.css" />
+  <link rel="stylesheet" href="looks.css" />
 </head>
 <body>
   <!-- Icons drawn for this terminal: one thin line, round ends -->
@@ -51,8 +36,10 @@
       <symbol id="i-library" viewBox="0 0 24 24"><rect x="3.800" y="4.500" width="4.200" height="15.500" rx="1.100" /><rect x="8" y="7" width="4.200" height="13" rx="1.100" /><path d="M13.700 6.200l3-.8a1 1 0 0 1 1.200.7l3 11.700a1 1 0 0 1-.7 1.200l-3 .8a1 1 0 0 1-1.200-.7L13 7.400a1 1 0 0 1 .7-1.200z" /></symbol>
       <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="4.500" y="3.500" width="15" height="17" rx="2.400" /><path d="M9 3.500v17M12.500 8.500h3.500M12.500 12h3.500" /></symbol>
       <symbol id="i-lab" viewBox="0 0 24 24"><path d="M9 3.500h6M10.200 3.500v5.600L5.100 17.700a1.900 1.900 0 0 0 1.600 2.800h10.600a1.900 1.900 0 0 0 1.600-2.800L13.800 9.100V3.500M7.700 14.500h8.600" /></symbol>
-      <symbol id="i-watch" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.600" /><path d="M9 7.300l.7-3.800h4.600l.7 3.800M9 16.700l.7 3.800h4.600l.7-3.800M12 9.300V12l1.800 1.200" /></symbol>
-      <symbol id="i-glass" viewBox="0 0 24 24"><rect x="3.500" y="10.500" width="6.500" height="10" rx="1.500" /><rect x="8.700" y="3.500" width="6.500" height="17" rx="1.500" /><rect x="14" y="8" width="6.500" height="12.500" rx="1.500" /></symbol>
+      <symbol id="i-filament" viewBox="0 0 24 24"><path d="M2.800 14.500l3.200-3.600 2.900 2.700 3.600-6 2.700 5 2.500-3" /><circle class="solid" cx="19.200" cy="8.200" r="2" /></symbol>
+      <symbol id="i-halo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.200" /><path d="M12 2.900a9.100 9.100 0 0 1 9.100 9.100" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.900" /><path d="M12 3.200v2.200M12 18.600v2.200M3.200 12h2.200M18.600 12h2.200M5.800 5.800l1.500 1.500M16.700 16.700l1.500 1.500M18.200 5.800l-1.500 1.500M7.300 16.700l-1.500 1.500" /></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.800 14.300A8.300 8.300 0 0 1 9.700 4.200a8.300 8.300 0 1 0 10.100 10.100z" /></symbol>
       <symbol id="i-wire" viewBox="0 0 24 24"><path d="M16 8.500h2.500a1.500 1.500 0 0 1 1.500 1.500v8a2 2 0 0 1-4 0V6a1.500 1.500 0 0 0-1.500-1.500h-9A1.500 1.500 0 0 0 4 6v11.500A2.500 2.500 0 0 0 6.500 20H18M7.500 8.500h5M7.500 12h5M7.500 15.500h3" /></symbol>
       <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4.500 9.500v5h3.200l4.300 3.700V5.800L7.700 9.500zM15.500 9a4.300 4.300 0 0 1 0 6M18.200 6.400a8 8 0 0 1 0 11.200" /></symbol>
       <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4.500 9.500v5h3.200l4.300 3.700V5.800L7.700 9.500zM16 9.800l4.400 4.400M20.400 9.800L16 14.200" /></symbol>
@@ -90,9 +77,11 @@
       <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3.500" width="10" height="17" rx="2.400" /><path d="M11 17.800h2" /></symbol>
       <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="11.500" rx="2" /><path d="M9 20h6M12 16v4" /></symbol>
       <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="15" rx="2.400" /><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4" /></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M4.500 9V6A1.500 1.500 0 0 1 6 4.500h3M15 4.500h3A1.500 1.500 0 0 1 19.500 6v3M19.500 15v3a1.500 1.500 0 0 1-1.500 1.500h-3M9 19.500H6A1.500 1.500 0 0 1 4.500 18v-3" /></symbol>
+      <symbol id="i-small" viewBox="0 0 24 24"><path d="M9 4.500v3A1.500 1.500 0 0 1 7.500 9h-3M19.500 9h-3A1.500 1.500 0 0 1 15 7.500v-3M15 19.500v-3a1.500 1.500 0 0 1 1.500-1.500h3M4.500 15h3A1.500 1.500 0 0 1 9 16.500v3" /></symbol>
       <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.400" /><path d="M14.500 4.500v15" /></symbol>
-      <!-- the material of every bar in a chart; the theme colours it in pages.css -->
-      <linearGradient id="mS1"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mS2"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mPos"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mNeg"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mOwn"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient>
+      <!-- the material of every bar in a chart; the look colours it -->
+      <linearGradient id="mS1"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mS2"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mPos"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><linearGradient id="mNeg"><stop offset="0" /><stop offset=".38" /><stop offset="1" /></linearGradient><pattern id="mOwn" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" /><path d="M1 0v4" /></pattern>
       <linearGradient id="aS1" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient><linearGradient id="aS2" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
     </defs>
   </svg>
@@ -115,10 +104,7 @@
     </nav>
     <div class="top-tools">
       <button class="clock" id="clockBtn" type="button" title="Clock settings"><i id="clockSub">New York</i><b id="clock">--:--</b></button>
-      <div class="themes" id="themes" role="group" aria-label="Theme">
-        <button type="button" data-theme-pick="chronograph" aria-pressed="false" aria-label="Chronograph, the dark theme" title="Chronograph, dark (T)"><svg class="ico"><use href="#i-watch" /></svg></button>
-        <button type="button" data-theme-pick="daylight" aria-pressed="false" aria-label="Daylight Glass, the bright theme" title="Daylight Glass, bright (T)"><svg class="ico"><use href="#i-glass" /></svg></button>
-      </div>
+      <div class="themes" id="themes" role="group" aria-label="Look"><button type="button" id="artBtn"><svg class="ico"><use href="#i-halo" /></svg></button><button type="button" id="dayBtn"><svg class="ico"><use href="#i-moon" /></svg></button></div>
       <button class="tool" id="wireBtn" type="button" aria-label="Newswire" title="Newswire"><svg class="ico"><use href="#i-wire" /></svg><em id="wireCount" hidden></em></button>
       <button class="tool" id="soundBtn" type="button" aria-label="Sound" title="Sound"><svg class="ico"><use href="#i-sound" /></svg></button>
       <button class="tool" id="controlBtn" type="button" aria-label="Control Room" title="Control Room"><svg class="ico"><use href="#i-control" /></svg></button>
@@ -134,9 +120,8 @@
     <!-- ===================================================== TRADING FLOOR -->
     <section class="room floor" id="room-floor" aria-label="Trading Floor" hidden>
       <div class="hero" id="hero">
-        <!-- one picture for each theme: a watch that runs on New York time, or the last days of the market as panes of glass -->
-        <canvas class="scene" id="watch" tabindex="0" role="img" aria-label="A watch with New York time. Use the arrow keys to turn it back and see the price of an earlier hour."></canvas>
-        <canvas class="scene" id="glass" tabindex="0" role="img" aria-label="The last trading days as panes of glass. Use the arrow keys to read them one by one."></canvas>
+        <!-- the living picture: the last hours as one thin wire, or a disc whose light shows the hours of the day. scene.js paints it and takes it along to the other pages -->
+        <div class="scene" id="scene"><canvas aria-hidden="true"></canvas><canvas tabindex="0" role="slider" aria-label="The live picture of the market" aria-valuemin="-1440" aria-valuemax="0" aria-valuenow="0"></canvas></div>
         <div class="day num" id="day"></div>
         <div class="hero-text" id="heroText">
           <p class="date num" id="hDate">New York</p>
@@ -146,7 +131,6 @@
             <p class="q-name"><button type="button" data-find title="Find another market"><span id="hName">Loading</span><svg class="ico"><use href="#i-chev" /></svg></button><span class="feed" id="hFeed">Connecting</span></p>
             <p class="q-line"><span class="q-price num" id="hPrice"></span><span class="q-change num" id="hChange"></span></p>
             <p class="call"><b id="hWord">One moment.</b> <span id="hWhy">Loading candles.</span></p>
-            <p class="q-range num" id="hRange"></p>
           </div>
           <div class="row"><a class="btn sun big" href="#desk">Open the chart</a><a class="btn big" href="#playbook" id="heroPlan">Today’s plan</a></div>
         </div>
@@ -158,21 +142,20 @@
         <!-- one line for the whole plan: my_plan.js fills it -->
         <section class="card dt" id="doToday" aria-labelledby="t-today">
           <div class="dt-l"><h2 id="t-today">Do this today, with demo money</h2><p class="dt-head" aria-live="polite">One moment.</p><p class="dt-why">Loading the day candles.</p><div class="row dt-row"></div><button type="button" class="al-go" data-alerts><svg class="ico" aria-hidden="true"><use href="#i-bell" /></svg><span data-al-say>Get every step as a message</span></button></div>
-          <div class="dt-r"></div>
+          <div class="dt-r"><div class="dt-w" hidden><h3></h3><div class="climb"></div><ul class="dt-wait num"></ul></div><div class="dt-s"></div></div>
         </section>
         <section class="card f-pilot" aria-labelledby="t-pilot">
           <div><h2 id="t-pilot">AI Pilot today</h2><p class="fp-say" id="pilotSay"></p><p class="dim" id="pilotAcc"></p><div class="row"><a class="btn" href="#lab">Open the AI Pilot</a></div></div>
           <div id="pilotBox"></div>
+          <div class="wall five" id="pilotWall"></div>
         </section>
-        <section class="card f-plan" aria-labelledby="t-plan">
-          <h2 id="t-plan">Day plan today</h2><p class="lead" id="planSub">The daily rule that tested best.</p>
-          <div class="plan-mini num" id="planMini"></div>
+        <section class="card f-book" aria-labelledby="t-book">
+          <h2 id="t-book">The lesson for this hour</h2>
           <a class="hour" id="hourBook" href="#library"></a>
         </section>
-        <section class="card f-rec" aria-labelledby="t-rec">
-          <h2 id="t-rec">Smaller falls, not magic</h2><p class="lead" id="recSub"></p>
-          <div id="recCurve"></div>
-          <div class="facts num" id="recFacts"></div>
+        <section class="card f-clock" aria-labelledby="t-clock">
+          <h2 id="t-clock">On the clock</h2><p class="lead" id="clockWord">Every rule runs on New York time.</p>
+          <ol class="clocklist num" id="clockList"></ol>
         </section>
         <section class="card f-setup" aria-labelledby="t-setup">
           <h2 id="t-setup">Setup check</h2><p class="lead" id="towerSub">Seven rules, one after the other.</p>
@@ -182,14 +165,11 @@
           <h2 id="t-week">This week</h2><p class="lead" id="weekSub"></p>
           <div id="weekBox"></div>
         </section>
-        <section class="card f-clock" aria-labelledby="t-clock">
-          <h2 id="t-clock">On the clock</h2><p class="lead" id="clockWord">Every rule runs on New York time.</p>
-          <ol class="clocklist num" id="clockList"></ol>
-        </section>
         <section class="card f-tape" aria-labelledby="t-tape">
           <h2 id="t-tape">Today so far</h2><p class="lead">What really happened, here and in the markets of the AI Pilot.</p>
-          <ol class="tape num" id="tape" tabindex="0" aria-label="Today so far"></ol>
+          <ol class="tape num" id="tape" aria-label="Today so far"></ol><p class="tape-m" hidden><button type="button" class="linkish" id="tapeAll" aria-controls="tape"></button></p>
         </section>
+        <p class="f-more"><button type="button" class="btn" id="moreBtn" aria-expanded="false">Show everything</button></p>
       </div>
     </section>
 
@@ -198,11 +178,12 @@
       <div id="deskBoard"></div>
       <div class="desk-bar">
         <div class="desk-name"><button type="button" class="star" id="favBtn" aria-pressed="false" aria-label="Add it to your favourites"><svg class="ico"><use href="#i-star" /></svg></button><h1><button type="button" data-find><span id="dName">One moment.</span><svg class="ico"><use href="#i-chev" /></svg></button></h1><p class="num" id="dPrice"></p></div>
-        <div class="pop-wrap"><div class="seg" id="tfSeg" role="group" aria-label="Timeframe"><span id="tfList"></span><button type="button" id="tfMore" aria-expanded="false" aria-controls="tfPop" aria-label="Every timeframe" title="Every timeframe"><svg class="ico"><use href="#i-chev" /></svg></button></div><div class="pop" id="tfPop" hidden></div></div>
-        <div class="pop-wrap"><button class="btn flat" id="layersBtn" type="button" aria-expanded="false" aria-controls="layersPop"><svg class="ico"><use href="#i-layers" /></svg>Layers</button><div class="pop" id="layersPop" hidden></div></div>
+        <div class="pop-wrap w-tf"><div class="seg" id="tfSeg" role="group" aria-label="Timeframe"><span id="tfList"></span><button type="button" id="tfMore" aria-expanded="false" aria-controls="tfPop" aria-label="Every timeframe" title="Every timeframe"><svg class="ico"><use href="#i-chev" /></svg></button></div><div class="pop" id="tfPop" hidden></div></div>
+        <div class="pop-wrap w-lay"><button class="btn flat" id="layersBtn" type="button" aria-expanded="false" aria-controls="layersPop"><svg class="ico"><use href="#i-layers" /></svg>Layers</button><div class="pop" id="layersPop" hidden></div></div>
         <button class="btn flat" id="simBtn" type="button"><svg class="ico"><use href="#i-sim" /></svg>Simulator</button>
         <label class="switch-row" id="pilotRow"><svg class="ico"><use href="#i-pilot" /></svg><span>AI Pilot</span><input type="checkbox" role="switch" id="pilotTop" /><i class="switch" aria-hidden="true"></i></label>
         <button class="tool" id="sideBtn" type="button" aria-label="Show or hide the side panel" title="Side panel"><svg class="ico"><use href="#i-side" /></svg></button>
+        <button class="tool" id="fullBtn" type="button" aria-pressed="false" aria-label="Full screen" title="Full screen (F)"><svg class="ico"><use href="#i-full" /></svg></button>
       </div>
       <div class="desk-grid" id="deskGrid">
         <div class="rail" id="rail" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
@@ -227,6 +208,7 @@
             <button type="button" id="autoBtn" aria-label="Fit the price scale" title="Fit the price scale" aria-pressed="true"><svg class="ico"><use href="#i-fit" /></svg></button>
             <button type="button" id="nowBtn" aria-label="Back to now" title="Back to now (Alt+R)"><svg class="ico"><use href="#i-now" /></svg></button>
             <button type="button" id="shotBtn" aria-label="Save a picture" title="Save a picture"><svg class="ico"><use href="#i-camera" /></svg></button>
+            <button type="button" id="miniFull" aria-label="Full screen" title="Full screen"><svg class="ico"><use href="#i-full" /></svg></button>
           </div>
           <div class="simbar" id="simbar" hidden></div>
           <div class="veil" id="veil"><span id="veilText">Loading candles</span></div>
@@ -281,63 +263,67 @@
   <dialog class="ask" id="ask"></dialog>
 
   <!-- why a trade was made and how it ended -->
+  <dialog class="mr" id="month" aria-labelledby="monthTitle"></dialog>
   <dialog class="story" id="story" aria-labelledby="storyTitle"></dialog>
   <dialog class="welcome" id="welcome" aria-labelledby="wlQ"></dialog>
   <div class="toasts" id="toasts" role="status" aria-live="polite" popover="manual"></div>
 
-  <script src="ict_engine.js?v=d3236c01"></script>
-  <script src="range_engine.js?v=d3236c01"></script>
-  <script src="trend_engine.js?v=d3236c01"></script>
-  <script src="proof_data.js?v=d3236c01"></script>
-  <script src="feeds.js?v=d3236c01"></script>
-  <script src="markets_data.js?v=d3236c01"></script>
-  <script src="markets.js?v=d3236c01"></script>
-  <script src="news_radar.js?v=d3236c01"></script>
-  <script src="sound_fx.js?v=d3236c01"></script>
-  <script src="adaptive_memory.js?v=d3236c01"></script>
-  <script src="account.js?v=d3236c01"></script>
-  <script src="charts.js?v=d3236c01"></script>
-  <script src="chart_renderer.js?v=d3236c01"></script>
-  <script src="proof.js?v=d3236c01"></script>
-  <script src="night_data.js?v=d3236c01"></script>
-  <script src="overnight.js?v=d3236c01"></script>
-  <script src="core.js?v=d3236c01"></script>
-  <script src="night_plan.js?v=d3236c01"></script>
-  <script src="look.js?v=d3236c01"></script>
-  <script src="lit.js?v=d3236c01"></script>
-  <script src="watch.js?v=d3236c01"></script>
-  <script src="glass.js?v=d3236c01"></script>
-  <script src="panels.js?v=d3236c01"></script>
-  <script src="finder.js?v=d3236c01"></script>
-  <script src="library_data.js?v=d3236c01"></script>
-  <script src="books_data.js?v=d3236c01"></script>
-  <script src="shelf.js?v=d3236c01"></script>
-  <script src="library.js?v=d3236c01"></script>
-  <script src="blueprint.js?v=d3236c01"></script>
-  <script src="floor.js?v=d3236c01"></script>
-  <script src="desk.js?v=d3236c01"></script>
-  <script src="playbook.js?v=d3236c01"></script>
-  <script src="my_plan.js?v=d3236c01"></script>
-  <script src="day_book.js?v=d3236c01"></script>
-  <script src="ledger.js?v=d3236c01"></script>
-  <script src="night_school.js?v=d3236c01"></script>
-  <script src="night_shift.js?v=d3236c01"></script>
-  <script src="mind_day.js?v=d3236c01"></script>
-  <script src="pilot_core.js?v=d3236c01"></script>
-  <script src="pilot_data.js?v=d3236c01"></script>
-  <script src="senses.js?v=d3236c01"></script>
-  <script src="pilot.js?v=d3236c01"></script>
-  <script src="quant_lab.js?v=d3236c01"></script>
-  <script src="trade_card.js?v=d3236c01"></script>
-  <script src="flow_page.js?v=d3236c01"></script>
-  <script src="pilot_page.js?v=d3236c01"></script>
-  <script src="trade_story.js?v=d3236c01"></script>
-  <script src="alert_words.js?v=d3236c01"></script>
-  <script src="alert_art.js?v=d3236c01"></script>
-  <script src="qr_code.js?v=d3236c01"></script>
-  <script src="phone_link.js?v=d3236c01"></script>
-  <script src="alerts.js?v=d3236c01"></script>
-  <script src="welcome.js?v=d3236c01"></script>
-  <script src="app.js?v=d3236c01"></script>
+  <script src="ict_engine.js"></script>
+  <script src="range_engine.js"></script>
+  <script src="moments.js"></script>
+  <script src="trend_engine.js"></script>
+  <script src="proof_data.js"></script>
+  <script src="feeds.js"></script>
+  <script src="markets_data.js"></script>
+  <script src="markets.js"></script>
+  <script src="news_radar.js"></script>
+  <script src="sound_fx.js"></script>
+  <script src="adaptive_memory.js"></script>
+  <script src="account.js"></script>
+  <script src="charts.js"></script>
+  <script src="chart_renderer.js"></script>
+  <script src="proof.js"></script>
+  <script src="night_data.js"></script>
+  <script src="overnight.js"></script>
+  <script src="core.js"></script>
+  <script src="night_plan.js"></script>
+  <script src="look.js"></script>
+  <script src="lit.js"></script>
+  <script src="scene.js"></script>
+  <script src="pictures.js"></script>
+  <script src="panels.js"></script>
+  <script src="aftermath.js"></script>
+  <script src="finder.js"></script>
+  <script src="library_data.js"></script>
+  <script src="books_data.js"></script>
+  <script src="shelf.js"></script>
+  <script src="library.js"></script>
+  <script src="blueprint.js"></script>
+  <script src="floor.js"></script>
+  <script src="desk.js"></script>
+  <script src="playbook.js"></script>
+  <script src="my_plan.js"></script>
+  <script src="day_book.js"></script>
+  <script src="month_review.js"></script>
+  <script src="ledger.js"></script>
+  <script src="night_school.js"></script>
+  <script src="night_shift.js"></script>
+  <script src="mind_day.js"></script>
+  <script src="pilot_core.js"></script>
+  <script src="pilot_data.js"></script>
+  <script src="senses.js"></script>
+  <script src="pilot.js"></script>
+  <script src="quant_lab.js"></script>
+  <script src="trade_card.js"></script>
+  <script src="flow_page.js"></script>
+  <script src="pilot_page.js"></script>
+  <script src="trade_story.js"></script>
+  <script src="alert_words.js"></script>
+  <script src="alert_art.js"></script>
+  <script src="qr_code.js"></script>
+  <script src="phone_link.js"></script>
+  <script src="alerts.js"></script>
+  <script src="welcome.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

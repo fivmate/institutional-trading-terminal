@@ -7,7 +7,7 @@
  */
 window.NightPlan = (function () {
   'use strict';
-  const A = window.App, F = window.Feeds, O = window.Overnight, E = window.ICTEngine, N = window.NewsRadar, DAY = 864e5, HOUR = 36e5, MIN = 6e4, KEY = 'ict_v7_nights', SET = 'ict_v7_night_set', KEEP = 420;
+  const A = window.App, F = window.Feeds, O = window.Overnight, E = window.ICTEngine, N = window.NewsRadar, DAY = 864e5, HOUR = 36e5, MIN = 6e4, KEY = 'ict_v7_nights', SET = 'ict_v7_night_set', KEEP = 1300 /* nights of each market, about five years */;
   const my = { on: true, ...A.read(SET, {}) }, log = new Map(O.LIST.map((m) => [m.id, new Map()])), run = new Map(); let ready = false, busy = null, asked = 0, hole = 0;
 
   /* New York days without a stock market */
@@ -48,7 +48,7 @@ window.NightPlan = (function () {
   }
   /* every night of the plan since a moment, with its size and result. The running one counts with the price of now */
   function book(from, t = F.now()) {
-    const raw = {}, days = {}, price = {}; for (const m of O.LIST) { const l = [...log.get(m.id).values()], r = run.get(m.id); raw[m.id] = r && !log.get(m.id).has(r[0]) ? [...l, r] : l; days[m.id] = daysOf(m.id) || []; const q = F.quotes.get(m.id); price[m.id] = q && q.price; } return my.on ? O.book(raw, days, { from, price }) : [];
+    const raw = {}, days = {}, price = {}; for (const m of O.LIST) { const l = [...log.get(m.id).values()], r = run.get(m.id); raw[m.id] = r && !log.get(m.id).has(r[0]) ? [...l, r] : l; days[m.id] = window.Playbook.whole(m.id, daysOf(m.id)) || []; const q = F.quotes.get(m.id); price[m.id] = q && q.price; } return my.on ? O.book(raw, days, { from, price }) : [];
   }
 
   /* new candles: a moment after the start, every ten minutes while the page is seen, and right after the buy and the sell hour */

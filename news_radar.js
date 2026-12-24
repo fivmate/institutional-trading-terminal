@@ -46,7 +46,7 @@ window.NewsRadar = (function () {
     ...NY('NFP', 'US jobs report (NFP)', 510, Y(2027, '01-08 02-05 03-05 04-02 05-07 06-04 07-02 08-06 09-03 10-08 11-05 12-03')),
     ...NY('CPI', 'US inflation (CPI)', 510, Y(2027, '01-13 02-11 03-10 04-13 05-12 06-10 07-14 08-11 09-14 10-14 11-10 12-10')),
     ...NY('PPI', 'US producer prices (PPI)', 510, Y(2027, '01-14 02-12 03-12 04-14 05-13 06-11 07-15 08-10 09-10 10-15 11-12 12-15')),
-    ...NY('FOMC', 'Fed rate decision', 840, Y(2027, '01-27 03-17 04-28 06-09 07-28 09-15 10-27 11-17')),
+    ...NY('FOMC', 'Fed rate decision', 840, Y(2027, '01-27 03-17 04-28 06-09 07-28 09-15 11-17')),
     ...NY('PCE', 'US PCE inflation and GDP', 510, ['2026-12-23', ...Y(2027, '01-28 02-25 03-31 04-29 05-27 06-25 07-29 08-25 09-30 10-28 11-24 12-22')]),
     ...NY('RETAIL', 'US retail sales', 510, Y(2027, '01-15 02-17 03-16 04-16 05-14 06-16 07-16 08-16 09-16 10-15 11-16 12-15')),
     ...Y(2027, '02-04 03-18 04-29 06-10 07-22 09-09 10-28 12-16').map((d) => ({ code: 'ECB', title: 'ECB rate decision', cur: 'EUR', impact: 'HIGH', ts: europe(d, 14, 15, 1) })),
@@ -166,5 +166,5 @@ window.NewsRadar = (function () {
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Institutional Trading Terminal//Big news//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${words(name)}`, 'REFRESH-INTERVAL;VALUE=DURATION:P1D', 'X-PUBLISHED-TTL:P1D', ...list.flatMap(one), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
   }
 
-  return { events, moves, ics, forMarket, upcoming, between, addEvent, removeEvent, countdown, ago, pausedFor, pause, prefs, setPrefs, wire, post, mark, unpost, tagOf, isUrgent, wireUrl, setWireUrl, pollWire, HOLIDAYS, LAST_DAY };
+  return { events, touches, moves, ics, forMarket, upcoming, between, addEvent, removeEvent, countdown, ago, pausedFor, pause, prefs, setPrefs, wire, post, mark, unpost, tagOf, isUrgent, wireUrl, setWireUrl, pollWire, HOLIDAYS, LAST_DAY };
 })();

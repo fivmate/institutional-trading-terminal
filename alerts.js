@@ -36,7 +36,7 @@ window.Alerts = (function () {
 
   /* ============================================================ are you here? */
   let hand = Date.now(); for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { hand = Date.now(); }, { passive: true, capture: true });
-  const looking = () => !document.hidden && document.hasFocus(), gone = () => !looking() || Date.now() - hand > 3 * MIN, theme = () => (document.documentElement.dataset.theme === 'daylight' ? 'day' : 'dark');
+  const looking = () => !document.hidden && document.hasFocus(), gone = () => !looking() || Date.now() - hand > 3 * MIN, theme = () => window.Look.id;
   const mins = (s) => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
   function hush(t = F.now()) { if (!prefs.quiet) return false; const m = parts(t).mins, a = mins(prefs.from), b = mins(prefs.to); return a === b ? false : a < b ? m >= a && m < b : m >= a || m < b; }
 
@@ -83,7 +83,7 @@ window.Alerts = (function () {
   function pilot() {
     const Q = window.Pilot, Z = Q && Q.S; if (!A.lead || !Z || Q.busy) return; const done = Z.done.slice(-60), ins = [...Z.live, ...done].filter((q) => q.t && q.en), outs = [...Z.live, ...done].filter((q) => q.x != null);
     if (!Array.isArray(memo.in) || !Array.isArray(memo.out)) { memo.in = ins.map(W.code); memo.out = outs.map(W.code); keep(); return; }
-    const t = F.now(), trades = A.bot.level === 'trade', a = [], b = []; for (const q of ins) { const k = W.code(q); if (memo.in.includes(k) || (trades && !q.demo && q.x == null)) continue; memo.in.push(k); if (q.demo !== 'in' && t - q.t < 36 * HOUR) a.push(q); }
+    const t = F.now(), trades = A.bot.level === 'trade', a = [], b = []; for (const q of ins) { const k = W.code(q); if (memo.in.includes(k) || (trades && !q.demo && q.x == null && !/far|pause/.test(q.hold || ''))) continue; memo.in.push(k); if (q.demo !== 'in' && t - q.t < 36 * HOUR) a.push(q); }
     for (const q of outs) { const k = W.code(q); if (memo.out.includes(k)) continue; memo.out.push(k); if (q.demo !== 'in' && t - (q.end || 0) < 48 * HOUR) b.push(q); } if (memo.in.length > 260) memo.in = memo.in.slice(-160); if (memo.out.length > 260) memo.out = memo.out.slice(-160); keep();
     if (a.length) tell(W.pilotIn(a)); if (b.length) { const x = A.account.stats(); tell(W.pilotOut(b, x.curve.length ? x.curve[0].v : A.account.balance)); }
   }
@@ -152,7 +152,7 @@ window.Alerts = (function () {
   A.on('room', say); setTimeout(say, 400);
   function paint() {
     say(); const b = $('#alBox'); if (!b) return; A.swap(b, page()); for (const e of b.querySelectorAll('input[type="checkbox"]')) e.checked = e.hasAttribute('checked'); for (const e of b.querySelectorAll('select')) { const o = e.querySelector('option[selected]'); if (o && document.activeElement !== e) e.value = o.value; }
-    const s = sample(), k = JSON.stringify([s.a, theme()]); for (const c of b.querySelectorAll('.al-msg canvas')) if (c._k !== k && window.AlertArt) { c._k = k; window.AlertArt.draw(c.getContext('2d'), c.width, c.height, s.a, c.closest('.phone') && !touch ? 'dark' : theme()); }
+    const s = sample(), k = JSON.stringify([s.a, theme()]); for (const c of b.querySelectorAll('.al-msg canvas')) if (c._k !== k && window.AlertArt) { c._k = k; window.AlertArt.draw(c.getContext('2d'), c.width, c.height, s.a, c.closest('.phone') && !touch ? `${window.Look.art}-dark` : theme()); }
   }
   A.on('news-list', paint); A.on('look', () => paint());
   if (location.hash === '#notifications') { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => { if (!$('dialog[open]')) P.openControl('alerts'); }, 900); }

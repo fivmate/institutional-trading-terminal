@@ -50,6 +50,7 @@
         /* the number of a trade is written into the page. Is it anything else, out of a damaged or foreign file, the trade gets a new one */
         if (!/^[\w.-]{1,40}$/.test(String(t.id))) t.id = Math.floor(now() - Math.random() * 1e9);
         for (const k of ['realizedPnl', 'pnl', 'qty']) if (!Number.isFinite(t[k])) t[k] = +t[k] || 0;
+        { const ok = (v) => Number.isFinite(v) && v > 0 && v < 4e12, T = ['placedAt', 'openedAt', 'closedAt'], good = T.map((k) => t[k]).find(ok) || now(); for (const k of T) if (t[k] != null && !ok(t[k])) t[k] = good; const f = t.why && t.why.f; if (f && !(Array.isArray(f) && f.every(Array.isArray))) t.why = { ...t.why, f: Array.isArray(f) ? f.filter(Array.isArray) : [] }; }
         /* trades of the old version: after the first target it had already cut the size to 20% */
         if (Desk.isOpen(t) && t.partialTaken && t.left == null) { t.qty /= 0.2; t.left = 0.2; t.tp2 = t.tp2 ?? t.tp; t.tp = t.initTP ?? t.tp; }
         if (Desk.isOpen(t) && !(t.initRisk > 0)) t.initRisk = Math.abs(t.entry - (t.initSL ?? t.sl)) || t.entry * 0.001;
@@ -103,7 +104,7 @@
      */
     function place(o) {
       sync(); const t0 = now(), m = o.market, s = o.side === 'BULL' ? 1 : -1, bad = (error, wait) => (wait ? { error, wait } : { error }); if (!o.plain && !(o.tp2 > 0)) o = { ...o, tp2: o.tp }; /* no second target: everything goes out at the first */
-      if (!(o.price > 0) || !o.priceAt || t0 - o.priceAt > 30e3) return bad('No live price for this market right now');
+      if (!(o.price > 0) || !o.priceAt || t0 - o.priceAt > 30e3) return bad('No live price for this market right now', true);
       let entry = o.type === 'LIMIT' ? o.entry : o.price; const instant = o.type !== 'LIMIT' || s * (o.price - entry) <= 0; if (instant) entry = o.price;
       if (entry / o.price > 1.25 || entry / o.price < 0.8) return bad('The entry is far away from the live price');
       const wrong = Desk.check({ side: o.side, entry, sl: o.sl, tp: o.tp, tp2: o.tp2, plain: o.plain }); if (wrong) return bad(wrong);
@@ -116,7 +117,7 @@
         side: o.side, entry, sl: o.sl, tp: o.tp ?? null, tp2: o.tp2 ?? o.tp ?? null, ...(o.plain ? { plain: true, night: o.night || 0, nights: 0, rule: o.rule || null } : {}), qty: z.qty, lots: z.lots, cost: m.cost, initRiskUsd: +z.cash.toFixed(2), followed: o.followed !== false, placedAt: t0, openedAt: t0, closedAt: null, exitPrice: null, booked: 0, v: 5,
         ...(o.why ? { why: { ...o.why, b: +balance.toFixed(2) } } : {}) /* what the chart and the checks said at this moment, for the story of the trade */
       };
-      const t = instant ? begin(base, t0) : { ...base, initSL: o.sl, initTP: o.tp, initRisk: Math.abs(entry - o.sl), realizedPnl: 0, status: 'WAITING', pnl: 0, expires: o.expires || t0 + DAY, seen: Math.ceil(t0 / MIN) * MIN };
+      const t = instant ? begin(base, t0) : { ...base, initSL: o.sl, initTP: o.tp, initRisk: Math.abs(entry - o.sl), realizedPnl: 0, status: 'WAITING', pnl: 0, expires: o.expires || t0 + DAY, seen: Math.ceil(t0 / MIN) * MIN, ...((o.mode || 'MANUAL') === 'MANUAL' && (o.stay || s * (o.price - o.tp) >= 0) ? { stay: true } : {}) }; /* stay: the price has to come through the target to reach the entry, or it is your own idea. Then the target coming first ends nothing */
       list.unshift(t); settle(t); save(); tell('event', { type: instant ? 'open' : 'waiting', trade: t }); return { trade: t };
     }
     function begin(t, time) { const n = Desk.make({ ...t, openedAt: time }); n.booked = 0; n.seen = Math.ceil(time / MIN) * MIN; n.pnl = Desk.worth(n, n.entry); return n; }
@@ -129,7 +130,7 @@
       if (t.status === 'WAITING') {
         /* the clock comes first: an order whose time is over cannot fill any more, also not at the first price after a weekend */
         const out = (why) => { t.status = 'CANCELLED'; t.closedAt = bar.time; t.note = [t.note, why].filter(Boolean).join('. '); return 'cancel'; }; if (bar.time >= t.expires) return out('Time ran out');
-        const hit = s > 0 ? bar.low <= t.entry : bar.high >= t.entry, gone = s > 0 ? bar.high >= t.tp : bar.low <= t.tp; if (!hit) return gone ? out('Target came first') : null;
+        const hit = s > 0 ? bar.low <= t.entry : bar.high >= t.entry, gone = !t.stay && (s > 0 ? bar.high >= t.tp : bar.low <= t.tp); if (!hit) return gone ? out('Target came first') : null;
         /* a live price that jumped over the entry counts like a candle: is it already beyond the stop, the trade lost its risk and not more */
         Object.assign(t, begin(t, bar.time)); settle(t); const r = Desk.step(t, { open: t.entry, high: s > 0 ? t.entry : bar.high, low: s > 0 ? bar.low : t.entry, close: bar.close, time: bar.time }, set);
         settle(t); if (r.closed) { finish(t); return 'stop'; } t.pnl = Desk.worth(t, bar.close); return 'filled';
@@ -201,7 +202,7 @@
       const typed = flows(); let have = e - typed.reduce((a, f) => a + f[1], 0), ix = 1, high = 1, fi = 0; if (sorted.length) x.curve.push({ t: Math.min(sorted[0].openedAt || sorted[0].closedAt, sorted[0].closedAt - MIN, typed.length ? typed[0][0] - MIN : Infinity), v: have });
       const paid = (t) => { while (fi < typed.length && typed[fi][0] < t) { have += typed[fi][1]; x.curve.push({ t: typed[fi++][0], v: have }); } };
       const put = (o, k, r) => { const q = o[k] || (o[k] = { n: 0, r: 0, w: 0 }); q.n++; q.r += r; if (r > 0.02) q.w++; };
-      for (const t of sorted) { const p = t.pnl || 0, r = rOf(t); if (r > 0.02) x.wins++; if (p > 0) x.gp += p; else x.gl -= p; x.net += p; x.sumR += r; if (t.followed !== false) x.followed++; if (!WHO[t.mode]) { const h = E.ny(t.openedAt || t.closedAt).hour; x.hours[h].n++; x.hours[h].r += r; } put(x.markets, idOf(t), r); put(x.models, t.model || t.note || 'Manual', r); put(x.modes, whoOf(t), r); if (t.j && FEELS[t.j.f]) put(x.feels, FEELS[t.j.f], r); e += p; top = Math.max(top, e); x.dd = Math.max(x.dd, top - e); paid(t.closedAt); if (have > 0) ix *= Math.max(0, 1 + p / have); have += p; high = Math.max(high, ix); x.ddPct = Math.max(x.ddPct, 1 - ix / high); x.curve.push({ t: t.closedAt, v: have }); }
+      for (const t of sorted) { const p = t.pnl || 0, r = rOf(t); if (r > 0.02) x.wins++; if (p > 0) x.gp += p; else x.gl -= p; x.net += p; x.sumR += r; if (t.followed !== false) x.followed++; if (!WHO[t.mode]) { const h = E.ny(t.openedAt || t.closedAt).hour; x.hours[h].n++; x.hours[h].r += r; } put(x.markets, idOf(t), r); put(x.models, t.model || t.note || 'Manual', r); put(x.modes, whoOf(t), r); if (t.j && FEELS[t.j.f]) put(x.feels, FEELS[t.j.f], r); e += p; top = Math.max(top, e); x.dd = Math.max(x.dd, top - e); paid(t.closedAt); if (have > 0) ix *= Math.max(0, 1 + p / have); have += p; high = Math.max(high, ix); x.ddPct = Math.max(x.ddPct, 1 - ix / high); x.curve.push({ t: t.closedAt, v: have, id: t.id, p }); }
       if (x.n) paid(Infinity);
       x.winRate = x.n ? x.wins / x.n : 0; x.avgR = x.n ? x.sumR / x.n : 0; x.pf = x.gl ? x.gp / x.gl : x.gp ? Infinity : 0; return x;
     }

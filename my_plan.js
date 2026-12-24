@@ -20,8 +20,13 @@ window.MyPlan = (function () {
   const TICKS = 'ict_v7_ticks', ticked = new Set([].concat(A.read(TICKS, [])).filter((x) => typeof x === 'string')), tick = (k) => { if (ticked.has(k)) ticked.delete(k); else ticked.add(k); A.write(TICKS, [...ticked].slice(-90)); };
 
   /* ============================================================ one account for both plans */
+  /* "as if followed" begins on the first trading day of a month. The source sends a fixed number of day candles, so the list moves on by one day every day. A start that moves with it changed the result without any trade */
+  function fromMonth(M) {
+    const a = Math.max(...M.map((m) => m.days[200].time)), k = O.monthOf(a), first = (n) => Math.min(...M.map((m) => (m.days.find((d) => O.monthOf(d.time) >= n) || m.days[m.days.length - 1]).time)), s = first(k) >= a ? first(k) : first(k + 1);
+    return M[0].days.filter((d) => d.time >= s).length > 20 ? s : a;
+  }
   function run(demo) {
-    const M = B.markets(), my = B.my; if (!M || (demo && !my.start)) return null; const start = demo ? my.start : Math.max(...M.map((m) => m.days[200].time)), base = demo ? my.at || B.money() : B.money(), r = T.paper(M, start, base, { feeYear: my.fee }), nights = L.book(start), a = O.account(base, start, r.curve, nights);
+    const M = B.markets(), my = B.my; if (!M || (demo && !my.start)) return null; const start = demo ? my.start : fromMonth(M), base = demo ? my.at || B.money() : B.money(), r = T.paper(M, start, base, { feeYear: my.fee }), nights = L.book(start), a = O.account(base, start, r.curve, nights);
     return { ...a, M, log: r.log, curve: r.curve, nights };
   }
   /* the money the amounts are made for: your own number, or the demo account of the plan */
@@ -73,7 +78,7 @@ window.MyPlan = (function () {
 
   /* the price the next close must beat, for every average the market is under. The lowest one starts the plan */
   function needs(x) { const d = x.t.days, i = x.t.index, o = []; let s = 0; for (let k = 0; k < 199; k++) { s += d[i - k].close; if (k === 48 || k === 98 || k === 198) o.push({ n: k + 2, p: s / (k + 1) }); } return o; }
-  function waiting(x) { const l = needs(x).sort((a, b) => a.p - b.p), q = l[0], gap = q.p / x.price - 1; return { id: x.id, name: x.name, n: q.n, need: q.p, gap, near: Math.max(0.03, Math.min(1, 1 - gap / 0.12)) }; }
+  function waiting(x) { const l = needs(x).sort((a, b) => a.p - b.p), q = l[0], gap = q.p / x.price - 1; return { id: x.id, name: x.name, n: q.n, need: q.p, price: x.price, gap, line: [...x.t.days.slice(Math.max(0, x.t.index - 58), x.t.index + 1).map((d) => d.close), x.price] }; }
 
   function view(t = F.now()) {
     const all = B.all(), l = all.filter(Boolean), gone = B.PLAN.filter((_, i) => !all[i]).map((p) => p[1]), late = performance.now() > 11000; if (!l.length || (gone.length && !late)) return late ? { id: 'none', tone: 'calm', head: 'No prices right now.', short: 'no prices', why: 'The price source does not answer. It tries again by itself, and then your line stands here.', steps: [], wait: [] } : { id: 'load', tone: 'calm', head: 'One moment.', short: '', why: 'Loading the day candles.', steps: [], wait: [] };
@@ -96,23 +101,25 @@ window.MyPlan = (function () {
     if (steps.some((s) => s.kind === 'day' && !s.done)) o.keep = `${o.keep} On such a day the demo also sets its other parts back to their size, so its dollars can differ a little.`.trim();
     /* when does something change, and for what is the plan waiting */
     const look = nextClose(l, t); if (look && !steps.some((s) => !s.done && !s.due && Math.abs(s.at - look) < 46 * MIN)) steps.push({ key: 'look', kind: 'look', at: look, b: 'Look here again', s: 'The day has closed then, and the plan decides again.' }); steps.sort((a, b) => (b.done ? 1 : 0) - (a.done ? 1 : 0) || (b.due ? 1 : 0) - (a.due ? 1 : 0) || a.at - b.at);
-    o.wait = l.filter((x) => x.eff < 1e-6 && !open1(x)).map(waiting).sort((a, b) => a.gap - b.gap); if (gone.length) o.gone = `${names(gone)} ${gone.length > 1 ? 'have' : 'has'} no price right now, so ${gone.length > 1 ? 'they are' : 'it is'} missing here.`; return o;
+    o.wait = l.filter((x) => x.eff < 1e-6 && !open1(x)).map(waiting); if (gone.length) o.gone = `${names(gone)} ${gone.length > 1 ? 'have' : 'has'} no price right now, so ${gone.length > 1 ? 'they are' : 'it is'} missing here.`; return o;
   }
 
   /* ============================================================ the card, on the Trading Floor and on top of the Playbook */
-  const shell = (id, more = '') => `<div class="dt-l"><h2 id="${id}">Do this today, with demo money</h2><p class="dt-head" aria-live="polite">One moment.</p><p class="dt-why">Loading the day candles.</p><div class="row dt-row"></div>${more}<button type="button" class="al-go" data-alerts>${A.ico('bell')}<span data-al-say>Get every step as a message</span></button></div><div class="dt-r"></div>`;
+  const shell = (id, more = '') => `<div class="dt-l"><h2 id="${id}">Do this today, with demo money</h2><p class="dt-head" aria-live="polite">One moment.</p><p class="dt-why">Loading the day candles.</p><div class="row dt-row"></div>${more}<button type="button" class="al-go" data-alerts>${A.ico('bell')}<span data-al-say>Get every step as a message</span></button></div><div class="dt-r"><div class="dt-w" hidden><h3></h3><div class="climb"></div><ul class="dt-wait num"></ul></div><div class="dt-s"></div></div>`;
   const stamp = (t, now) => { const w = dayWord(t, now); return `<time datetime="${new Date(t).toISOString()}">${clock(t)}<small>${w ? w.charAt(0).toUpperCase() + w.slice(1) : 'Today'}</small></time>`; };
   function stepRow(s, now) {
     const cls = s.done ? 'on' : s.due ? 'next' : 'off', ring = A.ring(s.done ? 'on' : ''), body = `<span class="dt-b"><b>${esc(s.b)}</b><small>${esc(s.s)}</small></span>`; if (s.due || s.mine) return `<li class="${cls}"><button type="button" data-tick="${esc(s.key)}" aria-pressed="${!!s.done}" title="${s.done ? 'Not done yet' : 'Tap when it is done'}">${ring}${body}${stamp(s.at, now)}</button></li>`;
     return `<li class="${cls}" data-step="${esc(s.key)}">${s.kind === 'look' || s.kind === 'note' ? `<svg class="ico" aria-hidden="true"><use href="#i-${s.kind === 'note' ? 'wire' : 'floor'}" /></svg>` : ring}${body}${stamp(s.at, now)}</li>`;
   }
-  const waitRow = (w) => `<li data-id="${esc(w.id)}"><b>${esc(w.name)}</b><em>${w.gap > 0.00005 ? `${p1(w.gap)} higher` : 'There now'}</em><small>${w.gap > 0.00005 ? `must close above ${A.price(w.need, F.market(w.id))}` : `is above ${A.price(w.need, F.market(w.id))}. If the day closes there, the day plan buys`}</small><span class="near"><i style="width:${(w.near * 100).toFixed(1)}%"></i></span></li>`;
+  const waitRow = (w) => `<li data-id="${esc(w.id)}"><b>${esc(w.name)}</b><em>${w.gap > 0.00005 ? `${w.gap < 0.001 ? `${(w.gap * 100).toFixed(2)}%` : p1(w.gap)} higher` : 'There now'}</em><small>${w.gap > 0.00005 ? `must close above ${A.price(w.need, F.market(w.id))}` : `is above ${A.price(w.need, F.market(w.id))}. If the day closes there, the day plan buys`}</small></li>`;
   /* words that belong together stay on one line: a name with its number, a time with its word */
   const tie = (s) => s.replace(/Nasdaq 100/g, 'Nasdaq\u00a0100').replace(/S&P 500/g, 'S&P\u00a0500').replace(/\b(Buy|until|at|for) (?=nothing|\$?\d)/g, '$1\u00a0');
   function card(el, v, floor) {
     if (!el) return; if (el.dataset.tone !== v.tone) el.dataset.tone = v.tone; const h = $('.dt-head', el), big = tie(v.head); if (h.textContent !== big) h.textContent = big; put($('.dt-why', el), esc(v.why));
-    const steps = v.steps.map((s) => stepRow(s, v.t)).join(''), wait = v.wait.length ? `<h3>${v.wait.length === 3 ? 'What must happen first' : 'Still waiting'}</h3><ul class="dt-wait num">${v.wait.map(waitRow).join('')}</ul>` : '', first = v.id === 'wait' || v.id === 'keep';
-    put($('.dt-r', el), !v.steps.length && !v.wait.length ? '' : `${first ? wait : ''}${steps ? `<ol class="rings dt-steps num">${steps}</ol>` : ''}${first ? '' : floor ? '' : wait}${v.keep ? `<p class="dt-keep">${esc(v.keep)}</p>` : ''}${v.gone ? `<p class="dt-keep">${esc(v.gone)}</p>` : ''}`);
+    const steps = v.steps.map((s) => stepRow(s, v.t)).join(''), first = v.id === 'wait' || v.id === 'keep', wait = v.wait.length && (first || !floor), w = $('.dt-w', el);
+    /* the picture of the climb stays where it is, only its numbers move */
+    w.hidden = !wait; $('.dt-r', el).classList.toggle('later', !first); if (wait) { const h = $('h3', w), t = v.wait.length === 3 ? 'What must happen first' : 'Still waiting'; if (h.textContent !== t) h.textContent = t; w.dataset.n = v.wait.length; put($('.dt-wait', w), v.wait.map(waitRow).join('')); window.Pictures.climb($('.climb', w), v.wait); }
+    put($('.dt-s', el), `${steps ? `<ol class="rings dt-steps num">${steps}</ol>` : ''}${v.keep ? `<p class="dt-keep">${esc(v.keep)}</p>` : ''}${v.gone ? `<p class="dt-keep">${esc(v.gone)}</p>` : ''}`);
     if (floor) { const r = B.my.start ? run(true) : null; put($('.dt-row', el), `<a class="btn${v.tone === 'go' ? ' ink' : ''}" href="#playbook">Open my plan</a>${!B.my.start ? '<button type="button" class="btn line" data-begin>Start with demo money</button>' : r ? `<span class="dt-demo">Demo ${B.my.start > v.t ? `starts ${at(B.my.start, v.t)}` : `<b>${cash(r.e)}</b> <i class="${tone(r.e - r.base)}">${cash(r.e - r.base, true)}</i> <a href="#ledger" data-daybook>Day by day</a>`}</span>` : ''}`); }
   }
   function floor() { const v = view(), b = $('#heroPlan'), w = v.short ? `Plan: ${v.short}` : 'Today’s plan'; card($('#doToday'), v, true); if (b) { if (b.textContent !== w) b.textContent = w; b.classList.toggle('due', v.tone === 'go'); } }
@@ -123,24 +130,29 @@ window.MyPlan = (function () {
     const base = B.money(), t = F.now(); my.start = (Math.floor(t / DAY) + 1) * DAY; my.at = base; my.view = 'demo'; B.keep(); L.follow(my.start); P.toast(`<b>Your plan demo has started with ${cash(base)}.</b><br>It begins ${at(my.start, t)} and follows every step by itself, also while this page is closed.`, 'up', 9000); A.emit('plan'); return true;
   }
 
+  async function stop() {
+    const my = B.my; if (!my.start || !(await P.ask({ title: 'Stop the demo of the plan?', text: 'It ends now, and its start date is forgotten. You can begin a new one at any time.', yes: 'Stop it', no: 'Keep it' }))) return false;
+    my.start = 0; my.at = 0; my.view = 'year'; B.keep(); P.toast('The demo of the plan has stopped.'); A.emit('plan'); return true;
+  }
+
   /* ============================================================ the page: your demo, the night plan, what a month can bring */
   let host = null; const q = (s) => $(s, host), open = () => host && !host.hidden, sizeOpt = () => (window.NightShift && window.NightShift.useSize ? 'learn' : 1), test = () => O.test({ night: L.on, size: sizeOpt(), fee: B.my.fee }), fig = (a, b, c) => `<div class="fig"><span>${a}</span><b>${b}</b><small>${c}</small></div>`;
   const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], monthName = (k) => `${MON[((k % 12) + 12) % 12]} ${Math.floor(k / 12)}`;
 
   function demo() {
-    const my = B.my, live = my.view === 'demo', t = F.now(); put(q('#pbStart'), my.start ? `<span class="dim">${my.start > t ? 'Starts' : 'Started'} ${at(my.start, t).replace(/^on /, '')}</span><button type="button" class="btn line" data-begin>Start again</button>` : '<button type="button" class="btn sun" data-begin>Start with demo money</button>');
+    const my = B.my, live = my.view === 'demo', t = F.now(); put(q('#pbStart'), my.start ? `<span class="dim">${my.start > t ? 'Starts' : 'Started'} ${at(my.start, t).replace(/^on /, '')}</span><button type="button" class="btn line" data-begin>Start again</button><button type="button" class="btn line" data-halt>Stop it</button>` : '<button type="button" class="btn sun" data-begin>Start with demo money</button>');
     if (live && !my.start) { put(q('#pbFigs'), ''); put(q('#pbMonths'), ''); q('#pbCurve')._h = null; q('#pbCurve').innerHTML = '<p class="empty">Press “Start with demo money”. From the next daily close this page works out every step from real candles, also for the days when it was closed.</p>'; q('#pbMonthBox').hidden = true; return; }
     const r = run(live); if (!r) return; const n = r.days.length; if (n < 2) { put(q('#pbFigs'), fig('Demo account', cash(r.e), `Started with ${cash(r.base)}`)); q('#pbCurve').innerHTML = `<p class="empty">${my.start > t ? `Your demo begins ${at(my.start, t)}.` : 'The first days are still being written.'} The line starts after the second daily close.</p>`; q('#pbMonthBox').hidden = true; return; }
     const times = r.days.map((p) => p.time), eq = r.days.map((p) => p.e), hold = B.holding(r.M, r.start, r.base, times), drop = (a) => { let x = r.base, d = 0; for (const v of a) { x = Math.max(x, v); d = Math.max(d, 1 - v / x); } return d; }, z = r.months.find((x) => x.k === O.monthOf(t)), mine = z ? z.usd : 0, s = test(), done = r.nights.filter((x) => !x.open).length;
     put(q('#pbFigs'), fig('Demo account', cash(r.e), `${cash(r.base)} on ${window.Clock.date(r.days[0].time, { ...A.set, timezone: 'UTC' })}`) + fig('This month', `<i class="${tone(mine)}">${cash(mine, true)}</i>`, `The average month of the test: ${cash(s.avg * r.base, true)}`) + fig('From the day plan', cash(r.day, true), `${many(r.log.length, 'change')} in ${n} trading days`) + fig('From the night plan', L.on ? cash(r.night, true) : 'Off', L.on ? `${many(done, 'night trade')}` : 'Switched off below') + fig('Deepest fall', `−${p1(drop(eq))}`, `Just holding −${p1(drop(hold))}`));
-    C.line(q('#pbCurve'), { times, glow: true, height: innerWidth < 700 ? 240 : 320, y: (v) => cash(v), label: 'The demo account of the plan against just holding', series: [{ name: L.on ? 'Both plans' : 'Day plan', short: L.on ? 'Both plans' : 'Day plan', values: eq, cls: 's1' }, { name: 'Just holding', values: hold, cls: 's2' }] });
+    C.line(q('#pbCurve'), { times, under: (el, svg, g) => window.Pictures.curve(el, svg, g, eq), height: innerWidth < 700 ? 240 : 320, y: (v) => cash(v), label: 'The demo account of the plan against just holding', series: [{ name: L.on ? 'Both plans' : 'Day plan', short: L.on ? 'Both plans' : 'Day plan', values: eq, cls: 's1' }, { name: 'Just holding', values: hold, cls: 's2' }] });
     const l = r.months.slice(innerWidth < 700 ? -12 : -18); q('#pbMonthBox').hidden = false; const won = r.months.filter((x) => x.usd > 0).length; put(q('#pbMonthSay'), `${won} of ${many(r.months.length, 'month')} won. ${z ? `${MON[z.k % 12]} is still running.` : ''}`);
     C.bars(q('#pbMonths'), { cats: l.map((x) => MON[x.k % 12].slice(0, 3)), catName: (i) => `${monthName(l[i].k)}${l[i].k === O.monthOf(t) ? ', so far' : ''}`, series: [{ name: 'Result', values: l.map((x) => (Math.abs(x.usd) < 0.5 ? 0 : x.usd)), cls: 's1' }], tones: (v) => (v < 0 ? 'neg' : 'pos'), height: 210, left: 58, y: (v) => cash(v, true), more: (i) => `<div><span>In percent</span><strong>${A.pct(l[i].r, 1)}</strong></div>`, label: 'Result of every month in dollars' });
   }
 
   /* the last steps of the night plan: every night with its prices */
   function nightLog() {
-    const l = L.book(F.now() - 45 * DAY).slice(-10).reverse(), m = money(); put(q('#pbNights'), !L.on ? '<p class="empty">The night trades are switched off.</p>' : l.length ? C.table(['Night of', 'Market', 'Part', 'Bought', 'Sold', `With ${cash(m)}`], l.map((x) => { const mk = F.market(x.id), real = x.en !== 1; return [window.Clock.date(x.d * DAY, { ...A.set, timezone: 'UTC' }), esc(x.name), p0(x.size), real ? A.price(x.en, mk) : '–', x.open ? 'Runs' : `${real ? A.price(x.ex, mk) : '–'}${x.hit ? ', stop' : ''}`, `<span class="${tone(m * x.r)}">${A.usd(m * x.r, true)}</span>`]; }), 'log trio stack') : '<p class="empty">No night trade in the last six weeks. Gold and the Nasdaq were below their 200 day averages.</p>');
+    const l = L.book(F.now() - 45 * DAY).slice(-10).reverse(), m = money(), known = l.some((x) => x.en !== 1); put(q('#pbNights'), !L.on ? '<p class="empty">The night trades are switched off.</p>' : l.length ? C.table(['Night of', 'Market', 'Part', ...(known ? ['Bought', 'Sold'] : []), `With ${cash(m)}`], l.map((x) => { const mk = F.market(x.id), real = x.en !== 1; return [window.Clock.date(x.d * DAY, { ...A.set, timezone: 'UTC' }), esc(x.name), p0(x.size), ...(known ? [real ? A.price(x.en, mk) : '–', x.open ? 'Runs' : `${real ? A.price(x.ex, mk) : '–'}${x.hit ? ', stop' : ''}`] : []), `<span class="${tone(m * x.r)}">${A.usd(m * x.r, true)}</span>${known ? '' : x.open ? ', runs' : x.hit ? ', stop' : ''}`]; }), 'log trio stack') : '<p class="empty">No night trade in the last six weeks. Gold and the Nasdaq were below their 200 day averages.</p>');
   }
 
   const shareOf = (v) => (v == null ? '–' : p0(v));
@@ -205,12 +217,12 @@ window.MyPlan = (function () {
   }
 
   document.addEventListener('click', async (e) => {
-    const b = e.target.closest && e.target.closest('[data-tick], [data-begin]'); if (!b) return; if (!b.dataset.tick) { if ((await start()) && document.body.dataset.room === 'floor') floor(); return; }
+    const b = e.target.closest && e.target.closest('[data-tick], [data-begin], [data-halt]'); if (!b) return; if (b.dataset.halt !== undefined) return void stop(); if (!b.dataset.tick) { if ((await start()) && document.body.dataset.room === 'floor') floor(); return; }
     tick(b.dataset.tick); window.SoundFX.play(ticked.has(b.dataset.tick) ? 'on' : 'off'); if (document.body.dataset.room === 'floor') floor(); if (open()) { today(); nightPlan(); }
   });
   let soon = 0, seen = ''; const calm = () => { if (soon) return; soon = setTimeout(() => { soon = 0; if (document.body.dataset.room === 'floor') floor(); if (open()) { today(); nightPlan(); const s = B.stamp(); if (s !== seen) { seen = s; demo(); expect(); nightLog(); } } }, 420); };
   A.on('quote', (id) => { if (B.PLAN.some((p) => p[0] === id)) calm(); }); A.on('room', (r) => { if (r === 'floor') floor(); }); A.on('minute', (t) => { calm(); watch(t); }); A.on('nights', () => { seen = ''; if (document.body.dataset.room === 'floor') floor(); if (open()) paint(); watch(); }); A.on('plan', () => { seen = ''; if (document.body.dataset.room === 'floor') floor(); if (open()) paint(); }); A.on('settings', () => { seen = ''; calm(); });
   setTimeout(() => { if (document.body.dataset.room === 'floor') floor(); if (open()) today(); }, 11300); if (B.my.start) L.follow(B.my.start);
 
-  return { view, card, shell, floor, parts, mount, paint, today, run, money, start, at, cash, clock, ticks: TICKS };
+  return { test, view, card, shell, floor, parts, mount, paint, today, run, money, start, at, cash, clock, ticks: TICKS };
 })();

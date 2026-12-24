@@ -7,13 +7,13 @@
 window.Playbook = (function () {
   'use strict';
   const A = window.App, C = window.Charts, F = window.Feeds, T = window.TrendEngine, R = window.TrackRecord, { $, $$, esc } = A, DAY = 864e5, MP = () => window.MyPlan;
-  const PLAN = [['QQQ', 'Nasdaq 100', true], ['SPY', 'S&P 500', true], ['XAU/USD', 'Gold', false]], KEY = 'ict_v5_plan', AVG = [['s50', 50], ['s100', 100], ['s200', 200]];
+  const PLAN = [['XAU/USD', 'Gold', false], ['QQQ', 'Nasdaq 100', true], ['SPY', 'S&P 500', true]], KEY = 'ict_v5_plan', AVG = [['s50', 50], ['s100', 100], ['s200', 200]];
   const my = { start: 0, money: 0, view: 'year', fee: 0.03, ...A.read(KEY, {}) }, keep = () => A.write(KEY, my), NS = () => window.NightShift;
   const p0 = (v) => `${Math.round(v * 100)}%`, put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }, cash = (v) => `$${Math.round(v).toLocaleString('en-US')}`, day = (t) => new Date(t).toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
   /* ============================================================ what the plan says for one market */
-  const memo = new Map();
-  function sizes(id, days) { const k = NS() && NS().usual[id]; if (!k) return null; const c = memo.get(id); if (c && c.days === days) return c.v; const v = window.NightCore.mood(days, k, 252).size; memo.set(id, { days, v }); return v; }
+  const memo = new WeakMap();
+  function sizes(id, days) { const k = NS() && NS().usual[id]; if (!k) return null; if (memo.has(days)) return memo.get(days); const v = window.NightCore.mood(days, k, 252).size; memo.set(days, v); return v; }
   function one([id, name, useDip]) {
     const q = F.quotes.get(id), days = q && q.days; if (!days || days.length < 205) return null; const last = days[days.length - 1], shut = F.now() >= last.time + DAY && F.whole(last, q.read || 0, F.market(id).kind), t = T.today(days, { useDip, lastIsClosed: shut }); if (!t) return null;
     const z = NS() && NS().useSize ? sizes(id, days) : null, size = z ? z[t.index] : 1, before = z ? z[t.index - 1] : 1; return { id, name, useDip, t, shut, size, eff: t.hold * size, was: t.was * before, live: t.liveHold * size, price: q.price || t.price, prev: q.prev, due: last.time + DAY };
@@ -29,13 +29,6 @@ window.Playbook = (function () {
     if (!x.shut && Math.abs(x.live - x.eff) > 1e-6) o.push(`If today closed here, the next step would be ${p0(x.live)}.`); if (x.useDip && x.t.row.sweepOn) o.push('Study only: the ten-day low was swept and price closed back above it.'); return o.join(' ');
   }
   const word = (v) => (v < 0.005 ? 'All cash today.' : v < 0.25 ? 'Mostly cash today.' : v < 0.4 ? 'About one third in.' : v < 0.6 ? 'About half in, half out.' : v < 0.9 ? 'Mostly in.' : 'Fully in.');
-
-  /* ============================================================ small version on the Trading Floor */
-  function mini(el = $('#planMini')) {
-    const l = all(); if (!el) return; if (!el.firstChild) el.innerHTML = PLAN.map(([, name]) => `<a class="dial" href="#playbook" style="--v:0"><span class="dial-f"><i></i><strong>–</strong></span><b>${esc(name)}</b><small>Loading</small></a>`).join('');
-    l.forEach((x, i) => { if (!x) { if (late() && $('strong', el.children[i]).textContent === '–') $('small', el.children[i]).textContent = 'No prices yet'; return; } const d = el.children[i], v = p0(x.eff), c = call(x); if ($('strong', d).textContent !== v) $('strong', d).textContent = v; if ($('small', d).textContent !== c) $('small', d).textContent = c; d.style.setProperty('--v', x.eff.toFixed(3)); });
-    const s = $('#planSub'); if (s && l.every(Boolean)) { const v = l.reduce((a, x) => a + x.eff, 0) / 3, t = `${word(v)} ${v ? `${p0(v)} of the money in the market, by the daily rule that tested best.` : 'The daily rule that tested best stays out of all three.'}`; if (s.textContent !== t) s.textContent = t; }
-  }
 
   /* ============================================================ the page */
   let host = null; const q = (s) => $(s, host), open = () => host && !host.hidden, money = () => (my.money >= 10 ? my.money : Math.max(10, Math.round(A.account.balance)));
@@ -69,8 +62,22 @@ window.Playbook = (function () {
   const feeText = () => (my.fee ? `with a ${p0(my.fee)} yearly holding fee` : 'without a holding fee');
   const tests = {}; const test = (size, fee, rule = 'PLAY') => tests[size + '|' + fee + rule] || (tests[size + '|' + fee + rule] = R.run(window.PROOF_DATA, { size, fee, rule }));
 
+  /* ============================================================ the day candles of a long demo
+     The source sends 500 of them and not one more, and the averages need the first 200. So after ten months a demo would lose its first days, one every day, and its result would change by itself.
+     While a demo runs, its finished days stay in this browser, and a backup takes them along: [day, open, high, low, close] */
+  const PAST = 'ict_v9_days', joined = new Map(); let past = null;
+  function whole(id, d) {
+    if (!my.start || !d || d.length < 2) return d; const c = joined.get(id); if (c && c.d === d && c.start === my.start) return c.l;
+    if (!past) { const o = A.read(PAST, {}) || {}; past = {}; for (const [k] of PLAN) past[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => Array.isArray(x) && x.length === 5 && x.every((v) => Number.isFinite(v) && v > 0)).filter((x, i, l) => !i || x[0] > l[i - 1][0]); }
+    const p = past[id] || [], at = new Map(p.map((x) => [x[0], x[4]])), first = d[0].time / DAY, same = d.slice(0, 40).filter((b) => at.has(b.time / DAY));
+    /* only if both tell the same prices. The first day of the list can lack its Sunday evening, so the kept one is taken for it */
+    const fits = same.length > 19 && same.every((b) => Math.abs(at.get(b.time / DAY) / b.close - 1) < 0.01), l = fits ? p.filter((x) => x[0] <= first).map(([k, open, high, low, close]) => ({ time: k * DAY, open, high, low, close })).concat(at.has(first) ? d.slice(1) : d) : d;
+    if (!fits || p[p.length - 1][0] < d[d.length - 2].time / DAY) { past[id] = l.slice(0, -1).filter((b) => b.time > my.start - 620 * DAY).map((b) => [b.time / DAY, b.open, b.high, b.low, b.close]); A.write(PAST, past); }
+    joined.set(id, { d, l, start: my.start }); return l;
+  }
+
   /* ============================================================ what the demo account needs: the three markets with their candles and sizes, and what just holding them would have made */
-  function markets() { const M = PLAN.map(([id, name, useDip]) => { const x = F.quotes.get(id), d = x && x.days; return d && d.length > 205 ? { id, name, days: d, useDip, cost: F.market(id).cost, sizes: NS() && NS().useSize ? sizes(id, d) : null } : null; }); return M.every(Boolean) ? M : null; }
+  function markets() { const M = PLAN.map(([id, name, useDip]) => { const x = F.quotes.get(id), d = x && x.days; if (!d || d.length < 206) return null; const l = whole(id, d); return { id, name, days: l, useDip, cost: F.market(id).cost, sizes: NS() && NS().useSize ? sizes(id, l) : null }; }); return M.every(Boolean) ? M : null; }
   function holding(M, start, base, times) { const S = M.map((m) => ({ d: m.days, i: m.days.findIndex((x) => x.time >= start), k: 0 })); S.forEach((s) => { s.k = s.i; s.open = s.d[s.i] ? s.d[s.i].open : 0; }); return times.map((t) => S.reduce((a, s) => { while (s.k + 1 < s.d.length && s.d[s.k + 1].time <= t) s.k++; return a + (s.open ? (base / 3) * (s.d[s.k].close / s.open) : base / 3); }, 0) * (1 - my.fee * ((t - times[0]) / (365 * DAY)))); }
   function log() {
     const live = my.view === 'demo'; if (live && !my.start) return put(q('#pbLog'), '<p class="empty">No changes yet.</p>'); const r = MP().run(live); if (!r) return; const l = r.log;
@@ -79,15 +86,15 @@ window.Playbook = (function () {
 
   function proof() {
     const a = test(NS() && NS().useSize ? 'learn' : 1, my.fee), h = test(1, my.fee, 'HOLD'), pc = (v) => `${(v * 100).toFixed(1)}%`, fig = (x, y, z) => `<div class="fig"><span>${x}</span><b>${y}</b><small>${z}</small></div>`;
-    put(q('#pbTest'), fig('Growth a year', pc(a.growth), `Just holding ${pc(h.growth)}`) + fig('Worst drop', `−${p0(a.worst)}`, `Just holding −${p0(h.worst)}`) + fig('$5,000 became', cash(a.end), `Just holding ${cash(h.end)}`) + fig('Longest wait for a new high', `${Math.round(a.under)} mo`, `Just holding ${Math.round(h.under)} mo`));
+    put(q('#pbTest'), fig('Growth a year', pc(a.growth), `Just holding ${pc(h.growth)}`) + fig('Worst drop', `−${p0(a.worst)}`, `Just holding −${p0(h.worst)}`) + fig('$5,000 became', cash(a.end), `Just holding ${cash(h.end)}`) + fig('Longest wait', `${Math.round(a.under)} mo`, `For a new high. Just holding ${Math.round(h.under)} mo`));
     put(q('#pbTestFee'), `2001 to 2026, ${feeText()}.`); put(q('#pbTestSay'), 'It made less than just holding, with drops about a third as deep. That is the trade: calmer, not richer. Past results are not a promise.');
   }
   function paint() { today(); log(); proof(); MP().paint(); }
   function page(h) { if (!host) { host = h; build(h); } marks(); paint(); }
 
-  setTimeout(() => { if (all().some(Boolean)) return; if (document.body.dataset.room === 'floor') mini(); if (open()) today(); }, 9200);
-  let wait = 0, seen = ''; const stamp = () => PLAN.map(([id]) => { const x = F.quotes.get(id), l = x && x.days; return l && l.length ? `${l[l.length - 1].time}|${x.read || 0}` : ''; }).join(); const soon = () => { if (wait) return; wait = setTimeout(() => { wait = 0; if (document.body.dataset.room === 'floor') mini(); if (open()) { today(); const s = stamp(); if (s !== seen) { seen = s; log(); } } }, 400); };
-  A.on('quote', (id) => { if (PLAN.some((p) => p[0] === id)) soon(); }); A.on('room', (r) => { if (r === 'floor') mini(); }); A.on('night', () => { mini(); if (open()) paint(); }); A.on('settings', soon); A.on('plan', () => { if (open()) { marks(); log(); } });
+  setTimeout(() => { if (all().some(Boolean)) return; if (open()) today(); }, 9200);
+  let wait = 0, seen = ''; const stamp = () => PLAN.map(([id]) => { const x = F.quotes.get(id), l = x && x.days; return l && l.length ? `${l.length}|${l[l.length - 1].time}|${x.read || 0}` : ''; }).join(); const soon = () => { if (wait) return; wait = setTimeout(() => { wait = 0; if (open()) { today(); const s = stamp(); if (s !== seen) { seen = s; log(); } } }, 400); };
+  A.on('quote', (id) => { if (PLAN.some((p) => p[0] === id)) soon(); }); A.on('night', () => { if (open()) paint(); }); A.on('settings', soon); A.on('plan', () => { if (open()) { marks(); log(); } });
   A.on('account', (w) => { if (open() && w !== 'price' && !my.money && !my.start) paint(); });
-  return { mini, page, all, call, PLAN, my, keep, money, markets, holding, stamp };
+  return { page, all, call, PLAN, my, keep, money, markets, holding, whole, stamp };
 })();

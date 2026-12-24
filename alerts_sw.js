@@ -24,7 +24,7 @@ async function arrive(e) {
   if (read && l && l.dev && m.a && m.a.k === 'hello') await ask(l, { do: 'bare', id: l.dev, off: 1 }); /* the first letter came with its words, however late: this phone can read them */
 }
 async function show(m, l) {
-  let art = []; try { art = await Promise.all([self.AlertArt.picture(m.a, l && l.look === 'day' ? 'day' : 'dark'), self.AlertArt.face(192), self.AlertArt.face(96, true)]); } catch (_) { /* then without a picture */ }
+  let art = []; try { art = await Promise.all([self.AlertArt.picture(m.a, l ? l.look : ''), self.AlertArt.face(192), self.AlertArt.face(96, true)]); } catch (_) { /* then without a picture */ }
   const o = { body: m.b || '', tag: m.k || 'terminal', data: { to: m.to || '' }, timestamp: m.at || Date.now(), lang: 'en', silent: !!m.q, actions: [{ action: 'open', title: 'Show me' }, { action: 'set', title: 'Settings' }] }; if (!m.q) o.vibrate = [90, 60, 90]; if (art[0]) o.image = art[0]; if (art[1]) o.icon = art[1]; if (art[2]) o.badge = art[2];
   await self.registration.showNotification(m.t, o);
 }

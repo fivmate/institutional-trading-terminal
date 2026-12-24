@@ -24,13 +24,13 @@
   /* cost = full round trip (spread and fees) as a share of price. pair = the market used for SMT.
      flip = the pair normally runs the other way: ICT reads gold against the dollar index. */
   const MARKETS = [
+    { id: 'XAU/USD', name: 'Gold', short: 'XAU', kind: 'metal', src: 'biquote', code: 'XAUUSD', digits: 2, cost: 0.00012, pair: 'DXY', flip: true },
     { id: 'QQQ', name: 'Nasdaq 100', short: 'NQ', kind: 'index', src: 'biquote', code: 'USTEC', digits: 2, cost: 0.00006, pair: 'SPY' },
     { id: 'SPY', name: 'S&P 500', short: 'ES', kind: 'index', src: 'biquote', code: 'US500', digits: 2, cost: 0.00008, pair: 'QQQ' },
-    { id: 'XAU/USD', name: 'Gold', short: 'XAU', kind: 'metal', src: 'biquote', code: 'XAUUSD', digits: 2, cost: 0.00012, pair: 'DXY', flip: true },
-    { id: 'PAXGUSDT', name: 'Gold 24/7', short: 'PAXG', kind: 'crypto', src: 'binance', code: 'PAXGUSDT', digits: 2, cost: 0.001, pair: 'DXY', flip: true },
+    { id: 'EUR/USD', name: 'Euro', short: 'EUR', kind: 'fx', src: 'biquote', code: 'EURUSD', digits: 5, cost: 0.00008, pair: 'GBP/USD' },
     { id: 'BTCUSDT', name: 'Bitcoin', short: 'BTC', kind: 'crypto', src: 'binance', code: 'BTCUSDT', digits: 1, cost: 0.001, pair: 'ETHUSDT' },
     { id: 'ETHUSDT', name: 'Ethereum', short: 'ETH', kind: 'crypto', src: 'binance', code: 'ETHUSDT', digits: 2, cost: 0.001, pair: 'BTCUSDT' },
-    { id: 'EUR/USD', name: 'Euro', short: 'EUR', kind: 'fx', src: 'biquote', code: 'EURUSD', digits: 5, cost: 0.00008, pair: 'GBP/USD' },
+    { id: 'PAXGUSDT', name: 'Gold 24/7', short: 'PAXG', kind: 'crypto', src: 'binance', code: 'PAXGUSDT', digits: 2, cost: 0.001, pair: 'DXY', flip: true },
     { id: 'GBP/USD', name: 'Pound', short: 'GBP', kind: 'fx', src: 'biquote', code: 'GBPUSD', digits: 5, cost: 0.0001, pair: 'EUR/USD' }
   ];
   /* the eight above are the tested ones. The others come from markets.js: they can be opened, watched and practised on, but nobody has tested them here */
@@ -147,21 +147,51 @@
     return fromBi(await queue(key, `https://biquote.io/api/${m.code}/ohlc?interval=${tf}&limit=${limit}`, rank));
   }
 
+  /* ------------------------------------------------ what is here already is not asked again
+     Near the New York open Biquote needs five to twenty seconds for a list of 500 candles, a moment for one of fifteen, and it answers one question after the other. Long lists hold back the live prices too.
+     So every full list stays, in the memory and in this browser for the next visit, and only its end is asked for. If the end does not fit exactly to what is here, the whole list comes again. */
+  const FULL = 500, own = new WeakMap(); /* own: the lists of this source, and when they were read */
+  const attic = (() => {
+    let db = null; const T = 'lists', late = (ok) => setTimeout(ok, 1500, null);
+    const open = () => db || (db = new Promise((ok) => { let I = null; try { I = root.indexedDB; } catch (_) { /* not allowed here */ } if (!I) return ok(null); const w = late(ok), say = (v) => { clearTimeout(w); ok(v); }; try { const r = I.open('itt_candles', 1); r.onupgradeneeded = () => r.result.createObjectStore(T); r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); db = null; }; say(d); }; r.onerror = () => say(null); } catch (_) { say(null); } }));
+    const run = async (mode, f) => { const d = await open(); if (!d) return null; return new Promise((ok) => { const w = late(ok), say = (v) => { clearTimeout(w); ok(v); }; try { const t = d.transaction(T, mode), q = f(t.objectStore(T)); t.oncomplete = () => say(q.result); t.onabort = t.onerror = () => say(null); } catch (_) { say(null); } }); };
+    return {
+      async get(k) { const v = await run('readonly', (s) => s.get(k)), d = v && v.d; if (!(d instanceof Float64Array) || d.length % 5 || !(v.at <= now() + MIN)) return null; const l = []; for (let i = 0; i < d.length; i += 5) l.push({ time: d[i], open: d[i + 1], high: d[i + 2], low: d[i + 3], close: d[i + 4] }); return { l, at: v.at }; },
+      put(k, l, at) { const d = new Float64Array(l.length * 5); l.forEach((b, i) => d.set([b.time, b.open, b.high, b.low, b.close], i * 5)); run('readwrite', (s) => s.put({ at, d }, k)); },
+      /* a list that nobody has used for two weeks goes */
+      sweep() { run('readwrite', (s) => { const q = s.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; if (!(now() - c.value.at < 14 * DAY)) c.delete(); c.continue(); }; return q; }); }
+    };
+  })();
+  /* had = a list and when it was read, e = its new end, which begins at place i. Every candle that was finished then must be the same now, and there must be at least one */
+  function fitsOn(had, e, i, ms) {
+    let n = 0; for (let j = 0; i + j < had.l.length && j < e.length; j++) { const a = had.l[i + j], b = e[j]; if (a.time !== b.time) return false; if (endOf(a.time, ms) > had.at - 90e3) break; if (a.open !== b.open || a.high !== b.high || a.low !== b.low || a.close !== b.close) return false; n++; } return n > 0;
+  }
+  /* rank: a function, because a list that waits can become more urgent. was = the list from before, as a promise */
+  async function complete(m, tf, key, rank, was) {
+    const ms = TF[tf], k = `${m.code}|${tf}`, get = async (limit) => clean(await biquote(m, tf, { limit, rank: rank() }, key)), old = was ? await was.catch(() => null) : null, had = old && own.has(old) ? { l: old, at: own.get(old) } : await attic.get(k); let l = null, t = now();
+    if (had && had.l.length >= 200) {
+      const n = Math.max(8, Math.ceil((t - had.l[had.l.length - 1].time) / ms) + 5);
+      if (n <= 240) { const e = await get(n), i = e.length ? had.l.findIndex((b) => b.time === e[0].time) : -1; if (i >= 0 && fitsOn(had, e, i, ms)) l = had.l.slice(0, i).map((b) => ({ ...b })).concat(e).slice(-FULL); else t = now(); }
+    }
+    if (!l) l = await get(FULL); own.set(l, t); if (l.length >= 200) attic.put(k, l, t); return l;
+  }
+  if (typeof document !== 'undefined') setTimeout(attic.sweep, 90e3);
+
   /* One request per list at a time. A list fetched after its last candle closed is still complete, so it is reused. */
-  const store = new Map(), good = (c, ms, t, o) => c && (c.busy || o.to || (c.at >= Math.floor(t / ms) * ms + 1500 && t - c.at < (o.maxAge ?? 10 * MIN)));
+  const store = new Map(), good = (c, ms, t, o) => c && (c.busy || o.to || (c.at <= t + 500 && c.at >= Math.floor(t / ms) * ms + 1500 && t - c.at < (o.maxAge ?? 10 * MIN)));
   function candles(id, tf, o = {}) {
     const m = market(id), ms = TF[tf], t = now();
-    if (!m || !ms) return Promise.reject(new Error('unknown market'));
+    if (!m || !ms) return Promise.reject(new Error('unknown market')); if (o.to && m.src !== 'binance') o = { ...o, to: 0 }; /* this source knows no other end than now */
     if (!native(m, tf)) { const base = FROM[tf], k = Math.round(ms / TF[base]); return candles(id, base, o.limit ? { ...o, limit: Math.min(1000, (o.limit + 1) * k) } : o).then((b) => build(b, ms, m.kind === 'crypto')); }
     const key = `${id}|${tf}|${o.to || ''}`, c = o.from || o.limit ? null : store.get(key);
-    if (good(c, ms, t, o)) { if (c.busy) hurry(key, o.rank || 1); return c.p; }
+    if (good(c, ms, t, o)) { if (c.busy) { c.rank = Math.min(c.rank, o.rank || 1); hurry(key, c.rank); } return c.p; } const e = { at: t, busy: true, rank: o.rank || 1, p: null };
     const job = (async () => {
       if (m.src === 'binance') return clean(await binance(m, tf, o));
       if (broker.on && tf !== '1d' && m.tested) { try { const b = clean(await brokerCandles(m, tf, 500)); if (b.length > 50) return b; } catch (_) { /* fall back to Biquote */ } }
-      return clean(await biquote(m, tf, o, key));
+      return o.from || o.limit || o.to ? clean(await biquote(m, tf, o, key)) : complete(m, tf, key, () => e.rank, c && !c.busy ? c.p : null);
     })();
     if (o.from || o.limit) return job;
-    const e = { at: t, busy: true, p: job };
+    e.p = job;
     store.set(key, e);
     job.then(() => { e.busy = false; e.at = Math.max(t, 0); }, () => { if (store.get(key) === e) store.delete(key); });
     if (store.size > 170) for (const k of store.keys()) { if (store.size <= 140) break; if (k !== key) store.delete(k); }
@@ -261,14 +291,17 @@
       clearTimeout(line.rest); line.rest = setTimeout(() => { if (line.ws && !line.wait.size) { line.ws.close(); line.ws = null; } }, 60e3);
     });
   }
+  const flying = new Map(); /* two parts of the page often want the same list in the same second: it is asked once */
   async function deriv(m, ms, end, count = 5000) {
-    const d = await ask({ ticks_history: TWIN[m.code], style: 'candles', granularity: ms / 1000, count, end: String(Math.floor(end / 1000)) });
+    const to = String(Math.floor(end / 1000)), q = [m.code, ms, to, count].join('|'); if (!flying.has(q)) { const p = ask({ ticks_history: TWIN[m.code], style: 'candles', granularity: ms / 1000, count, end: to }); flying.set(q, p); p.catch(() => { /* told below */ }).then(() => setTimeout(() => flying.delete(q), 2000)); } const d = await flying.get(q);
     return clean((d.candles || []).map((k) => ({ time: k.epoch * 1000, open: +k.open, high: +k.high, low: +k.low, close: +k.close }))).filter((b) => b.time % ms === 0);
   }
   const fits = new Map();
   function fitOf(m) {
     if (!fits.has(m.id)) {
-      const job = Promise.all([candles(m.id, '15m'), deriv(m, 15 * MIN, now())]).then(([a, b]) => { const at = new Map(a.map((x) => [x.time, x.close])), d = b.filter((x) => at.has(x.time)).map((x) => at.get(x.time) - x.close).sort((x, y) => x - y); if (d.length < 8) throw new Error('the two sources do not overlap'); return d[d.length >> 1]; });
+      /* the exact distance needs a list of both. While the main one is slow nobody waits for it: the distance that is known from before, or the live price of this moment, is good enough for looking at old candles */
+      const list = deriv(m, 15 * MIN, now()), near = () => list.then((l) => { if (!l.length) throw new Error('second source is empty'); return apart(m, l[l.length - 1], 15 * MIN); }), exact = Promise.all([candles(m.id, '15m'), list]).then(([a, b]) => { const at = new Map(a.map((x) => [x.time, x.close])), d = b.filter((x) => at.has(x.time)).map((x) => at.get(x.time) - x.close).sort((x, y) => x - y); if (d.length < 8) throw new Error('the two sources do not overlap'); return d[d.length >> 1]; });
+      const job = new Promise((ok, no) => { exact.then(ok, () => near().then(ok, no)); setTimeout(() => near().then(ok, () => { /* then the exact one it is */ }), 2000); });
       fits.set(m.id, job); job.catch(() => fits.delete(m.id));
     }
     return fits.get(m.id);
@@ -279,15 +312,17 @@
   const GAP = 'ict_v5_gap', HOLD = { '1m': 301, '5m': 289, '15m': 193, '30m': 193, '1h': 169, '4h': 181, '1d': 365 }, asked = new Map(), lent = new WeakSet();
   const twin = (m, tf) => m.src === 'biquote' && !broker.on && TWIN[m.code] && (GRAN.has(TF[tf]) || TF[tf] === DAY);
   const gapOf = (m) => { const k = read(GAP, {})[m.id]; return k && now() - k[1] < 4 * DAY ? k[0] : /^frx/.test(TWIN[m.code] || '') ? 0 : null; };
-  async function apart(m, z) {
+  async function apart(m, z, ms) {
     const fine = gapOf(m); if (/^frx/.test(TWIN[m.code])) return fine; /* gold and currencies cost the same in both */
+    /* the second source closes some indices while the first one goes on. Its last price is hours old then and says nothing about the distance. A big candle does not show that, so the newest minute is asked */
+    if (ms > MIN) { const l = await deriv(m, MIN, now(), 3).catch(() => []); z = l[l.length - 1]; } if (!z || now() > z.time + 3 * MIN) { if (fine != null) return fine; throw new Error('the second source is closed'); }
     for (let i = 0; i < 12; i++) { const q = quotes.get(m.id); if (q && q.at > 1 && now() - q.at < 8e3) { const v = q.price - z.close; return fine != null && Math.abs(fine - v) < q.price * 6e-4 ? fine : v; } if (fine != null) return fine; await new Promise((r) => setTimeout(r, 200)); }
     throw new Error('no price to compare');
   }
   async function spare(id, tf) {
     /* one answer holds only a day of small candles, so the day before is asked with it */
     const m = market(id), ms = TF[tf], n = HOLD[tf] || 300, [a, old] = await Promise.all([deriv(m, ms, now(), n), ms < HOUR ? deriv(m, ms, friday(now()), n).catch(() => []) : []]), b = clean(old.concat(a)).slice(-n); if (!a.length || b.length < 30) throw new Error('second source is empty');
-    const off = await apart(m, a[a.length - 1]), f = (v) => +(v + off).toFixed(m.digits), l = b.map((x) => ({ time: x.time, open: f(x.open), high: f(x.high), low: f(x.low), close: f(x.close) })); lent.add(l); return l;
+    const off = await apart(m, a[a.length - 1], ms), f = (v) => +(v + off).toFixed(m.digits), l = b.map((x) => ({ time: x.time, open: f(x.open), high: f(x.high), low: f(x.low), close: f(x.close) })); lent.add(l); return l;
   }
   /* how far the two are apart now: the middle difference of the last four hours, from lists that are there anyway */
   function measure(m) {
@@ -322,6 +357,13 @@
       end = friday(end);
     }
     return { bars: [], end: true, src: 'deriv' };
+  }
+  /* For the story of a piece of news: [when a candle ended, its close]. Binance keeps all small candles, the second source a year of them. The rest has only the list that is here anyway, a few days of it. own: do not ask the second source */
+  async function around(id, tf, from, to, own = false) {
+    const m = market(id), t = now(), end = Math.min(to, t), ms = TF[tf]; if (!m || !(end > from)) return []; const out = (l, step) => l.filter((b) => b.time + step > from && b.time < end).map((b) => [Math.min(b.time + step, t), b.close]);
+    if (m.src === 'binance') return out(clean(await binance(m, tf, { limit: 1000, from, to: end })), ms);
+    if (TWIN[m.code] && !own) return out(await deriv(m, ms, end, Math.ceil((end - from) / ms) + 1), ms); if (ms < 5 * MIN) return [];
+    const l = await candles(id, tf, { rank: 2 }); if (tf === '15m' || (l.length && l[0].time <= from + 20 * HOUR)) return out(l, ms); return out(await candles(id, '15m', { rank: 2 }), TF['15m']);
   }
   const reach = (m) => (m.src === 'binance' ? 'binance' : TWIN[m.code] ? 'deriv' : '');
 
@@ -463,7 +505,7 @@
   /* ------------------------------------------------ the market board: price and day change of the tested eight, your favourites and the markets of open trades */
   /* the day candles of the tested markets stay on this PC. Who comes back on the same day sees the first page complete at once */
   const KEEP = 'itt_days_';
-  function keepDays(m, d, at) { if (m.tested && d.length > 30) write(KEEP + m.id, { at, l: d.slice(-420).map((x) => [x.time / DAY, x.open, x.high, x.low, x.close]) }); }
+  function keepDays(m, d, at) { if (m.tested && d.length > 30) write(KEEP + m.id, { at, l: d.slice(m.kind === 'crypto' ? -420 : -520).map((x) => [x.time / DAY, x.open, x.high, x.low, x.close]) }); }
   /* was this day candle finished when it was read? Its day was over, or the market had closed for the week */
   const whole = (z, at, kind) => at >= z.time + DAY || (at >= z.time && !root.ICTEngine.marketOpen(at, kind) && !root.ICTEngine.marketOpen(z.time + DAY - MIN, kind));
   function keptDays(m) {
@@ -526,6 +568,6 @@
     round();
   }
 
-  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles, closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON, dayLink, dayBars };
+  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, around, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles, closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON, dayLink, dayBars };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Feeds;
 })(typeof window !== 'undefined' ? window : globalThis);

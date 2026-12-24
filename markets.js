@@ -68,13 +68,15 @@ window.Markets = (function () {
     return out.sort((a, b) => b[0] - a[0]).map((x) => x[1]);
   }
 
-  /* ---- favourites: they stand on the board. In the beginning these are the tested eight */
-  const START = F.MARKETS.map((m) => m.id), ears = []; let favs = (Array.isArray(read(FAVS, null)) ? read(FAVS, null) : START).filter((id) => by.has(id)).slice(0, MOST);
+  /* ---- the markets that come first everywhere: gold, Nasdaq, S&P 500, euro, Bitcoin. In the beginning they are also the favourites, and favourites stand on the board */
+  const FIRST = ['XAU/USD', 'QQQ', 'SPY', 'EUR/USD', 'BTCUSDT'], START = FIRST, ears = []; let favs = (Array.isArray(read(FAVS, null)) ? read(FAVS, null) : START).filter((id) => by.has(id)).slice(0, MOST), fresh = false;
+  /* once: a board from before gets this order too. The first eight of the old terminal become these five, and favourites of your own stay behind them */
+  if (!read('ict_v8_first', 0)) { const had = read(FAVS, null); fresh = true; if (Array.isArray(had)) { favs = had.join() === 'QQQ,SPY,XAU/USD,PAXGUSDT,BTCUSDT,ETHUSDT,EUR/USD,GBP/USD' ? FIRST.slice() : [...FIRST, ...favs.filter((id) => !FIRST.includes(id))].slice(0, MOST); write(FAVS, favs); } write('ict_v8_first', 1); }
   const tell = () => ears.forEach((f) => f()), save = () => { write(FAVS, favs); tell(); };
   addEventListener('storage', (e) => { if (e.key === FAVS) { const l = read(FAVS, START); if (Array.isArray(l)) { favs = l.filter((id) => by.has(id)); tell(); } } });
 
   return {
-    GROUPS, MOST, all: () => list.filter((m) => !gone.has(m.id)), count: () => list.length - gone.size, find, refresh, group: (id) => (GROUPS.find((g) => g[0] === id) || [])[1],
+    GROUPS, MOST, FIRST, fresh, all: () => list.filter((m) => !gone.has(m.id)), count: () => list.length - gone.size, find, refresh, group: (id) => (GROUPS.find((g) => g[0] === id) || [])[1],
     get favs() { return favs; }, isFav: (id) => favs.includes(id), onFavs: (f) => ears.push(f),
     /* gives false when the board is full */
     fav(id, on = !favs.includes(id)) { if (!by.has(id) || on === favs.includes(id)) return true; if (on && favs.length >= MOST) return false; favs = on ? [...favs, id] : favs.filter((x) => x !== id); save(); return true; },

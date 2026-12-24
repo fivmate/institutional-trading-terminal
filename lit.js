@@ -2,7 +2,7 @@
  * Institutional Trading Terminal // Light
  * Real light on painted materials. Every surface is three pictures: colour, height and matter (roughness, metal, brushed).
  * A lamp shines on them, polished metal mirrors a small photo studio, and everything reacts when the lamp moves.
- * Used by the watch (watch.js) and by the bookshelf (shelf.js). Without WebGL the same layers are shown as plain pictures.
+ * Used by the bookshelf (shelf.js). Without WebGL the same layers are shown as plain pictures.
  */
 window.LIT = (function () {
   'use strict';
@@ -88,7 +88,7 @@ void main(){
     S.size = (w, h) => { S.dpr = Math.min(2, window.devicePixelRatio || 1); S.w = w; S.h = h; canvas.width = Math.round(w * S.dpr); canvas.height = Math.round(h * S.dpr); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; S.dirty = true; };
     S.layer = (l) => { const L = { x: 0, y: 0, rot: 0, pivot: [0, 0], alpha: 1, show: true, shadow: null, ...l }, c = document.createElement('canvas'), k = Math.min(L.scale || S.dpr, 8192 / L.w, 8192 / L.h); c.width = Math.max(2, Math.round(L.w * k)); c.height = Math.max(2, Math.round(L.h * k)); const x = c.getContext('2d'); x.scale(k, k); L.paint(x, none(), none()); L.pic = c; L.k = k; layers.push(L); S.dirty = true; L.free = () => { const i = layers.indexOf(L); if (i >= 0) layers.splice(i, 1); S.dirty = true; }; return L; };
     S.draw = () => { g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); g.clearRect(0, 0, S.w, S.h); for (const L of layers) { if (!L.show) continue; const z = L.zoom || 1, s = L.shadow; g.save(); g.translate(L.x, L.y); g.rotate(L.rot); g.globalAlpha = L.alpha; if (s) { g.shadowColor = `rgba(0,0,0,${s.alpha * 0.8})`; g.shadowBlur = s.d * S.dpr; g.shadowOffsetY = (s.y || 0) * S.dpr; } g.drawImage(L.pic, -L.pivot[0] * L.w * z, -L.pivot[1] * L.h * z, L.w * z, L.h * z); g.restore(); } if (S.after) S.after(); S.dirty = false; };
-    S.box = (x, y, w, h, blur, alpha, tint = [0, 0, 0], round = 0) => { g.save(); if (blur > 1) g.filter = `blur(${blur}px)`; g.fillStyle = ink(tint, alpha); g.beginPath(); g.roundRect(x, y, Math.max(0, w), Math.max(0, h), round); g.fill(); g.restore(); };
+    S.box = (x, y, w, h, blur, alpha, tint = [0, 0, 0], round = 0) => { g.save(); let far = 0; if (blur > 1) { far = S.w + w + blur * 8 + 200; g.shadowColor = ink(tint, alpha); g.shadowBlur = blur * 2; g.shadowOffsetX = far * S.dpr; } g.fillStyle = far ? '#000' : ink(tint, alpha); g.beginPath(); g.roundRect(x - far, y, Math.max(0, w), Math.max(0, h), round); g.fill(); g.restore(); };
     S.piece = (L, rx, ry, rw, rh, x, y, zoom = 1, alpha = 1) => { g.save(); g.globalAlpha = alpha; g.drawImage(L.pic, rx * L.k, ry * L.k, rw * L.k, rh * L.k, x + (rw * (1 - zoom)) / 2, y + rh * (1 - zoom), rw * zoom, rh * zoom); g.restore(); };
     S.step = () => S.dirty; return S;
   }

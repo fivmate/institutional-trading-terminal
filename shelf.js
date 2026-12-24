@@ -23,33 +23,23 @@ window.Shelf = (function () {
   const hear = (name) => window.SoundFX && window.SoundFX.play(name);
   function mark(i) { hear('ribbon'); if (marks.has(i)) marks.delete(i); else marks.add(i); write(KEY, [...marks]); A.emit('bookmark', i); return marks.has(i); }
 
-  /* ============================================================ two bindings: cloth with foil on dark steel, paper covers with a white foot on a white shelf */
-  const font = () => window.Look.font, cloth = (...c) => ({ c, h: 0.88 }), paper = (c, band) => ({ c: [c], band, h: 0.9, vary: 0.03 }), foilDark = { rough: 150 };
-  const MONTH = { dark: ['#6e1f28', '#7c2b22', '#8a4a1f', '#7a6420', '#4d5b2a', '#1f4f3a', '#17494f', '#1d3e63', '#2a3270', '#47295f', '#6a2352', '#33363d'], pale: ['#d8322a', '#e4572a', '#ee7d23', '#f2a51f', '#d9bb1c', '#8fae2b', '#33995a', '#0f9488', '#1583b8', '#2a5bd0', '#5a45c4', '#9a3aa8'] };
-  const plankH = (H, f, w, h, steps) => { const q = H.createLinearGradient(0, f, 0, h); steps.forEach(([a, v]) => q.addColorStop(a, g8(v))); H.fillStyle = q; H.fillRect(0, f, w, h - f); };
-  /* the names of the courses are written on the front edge of the board, under their first book */
-  function names(row, w, y, size, weight, dx, draw) { const end = (i) => (row.tags[i + 1] ? row.tags[i + 1].x : w) - 14; row.tags.forEach((t, i) => draw((p, col) => { p.font = `${weight} ${size}px ${font()}`; const room = end(i) - t.x - 8, s = t.more && p.measureText(t.text + t.more).width < room ? t.text + t.more : fit(p, t.text, room); if (!s) return; p.fillStyle = col; p.textBaseline = 'middle'; p.textAlign = 'left'; p.fillText(s, t.x + dx, y); })); }
-  const LOOK = {
-    chronograph: {
-      row: 322, top: 30, board: 34, side: 20, relief: 9, shade: 1, round: 2.5, ribbon: '#c3202f', hole: [0.03, 0.03, 0.034], light: { z: 320, fall: 620, ambient: [0.24, 0.25, 0.28], exposure: 0.74, env: 1.5, color: [1, 0.93, 0.84] }, ink: '#efe9de',
-      tones: [{ month: MONTH.dark, icon: '#4f8fc4', h: 0.9, vary: 0.01 }, cloth('#12325c', '#173a66'), cloth('#5a1d23', '#651f28'), { ...cloth('#b7a58a', '#c2b196'), dark: true }, cloth('#1c2027', '#262b33'), cloth('#1e4a3c', '#235446'), cloth('#a8482a'), cloth('#2b2f6b', '#323781'), cloth('#7d6a24'), cloth('#4a4f57'), cloth('#8a3d2a', '#96452f'), cloth('#0f5a5e'), { ...cloth('#b98a4a', '#c49556'), dark: true }, cloth('#3c2148', '#462854'), cloth('#7f1d2f')],
-      plank(a, H, M, w, h, f, row) { a.fillStyle = '#34363c'; a.fillRect(0, f, w, h - f); M.fillStyle = 'rgb(66,200,0)'; M.fillRect(0, f, w, h - f); plankH(H, f, w, h, [[0, 40], [0.12, 190], [0.2, 205], [0.8, 205], [0.9, 180], [1, 0]]); names(row, w, f + (h - f) / 2 + 1, 14.5, 500, 6, (put) => { put(a, '#f3cdb8'); put(M, 'rgb(96,120,0)'); }); },
-      dress(b, T, k) {
-        const { x, y, w, h, foil } = k, col = T.dark ? '#2a221a' : '#efe9de', m = T.dark ? foilDark : {}, top = y + 15, low = y + h - 15; foil(m, (p) => { p.fillRect(x, top, w, 1.4); p.fillRect(x, top + 4, w, 0.8); p.fillRect(x, low - 1.4, w, 1.4); p.fillRect(x, low - 5, w, 0.8); }, col, 26);
-        title(b, k, 13.5, 500, y + 26, y + h - (b.no && w > 17 ? 44 : 26), (d) => foil(m, d, col, 12)); if (b.no && w > 17) foil(m, (p) => { p.font = `500 ${Math.min(13.5, w * 0.5)}px ${font()}`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(b.no, x + w / 2, y + h - 30); }, col);
-      }
-    },
-    daylight: {
-      row: 330, top: 34, board: 40, side: 22, relief: 9, shade: 0.42, round: 2, ribbon: '#1b3df5', hole: [0.6, 0.63, 0.64], light: { z: 360, fall: 1300, ambient: [0.42, 0.44, 0.47], exposure: 0.84, env: 1, color: [0.98, 0.93, 0.84] },
-      tones: [{ month: MONTH.pale, icon: '#1f9bea', band: '#ffffff', h: 0.92, vary: 0.02 }, paper('#1f42d6', '#ffffff'), paper('#d63a2b', '#f7c9b8'), paper('#efbd2f', '#20262b'), paper('#20262d', '#19bdb8'), paper('#0a7f5e', '#bfe8c9'), paper('#ec6a1f', '#ffe0a8'), paper('#5b3fc4', '#f39ac0'), paper('#e8709a', '#7d1742'), paper('#7f95a8', '#f2f5f7'), paper('#0b8794', '#f4d35e'), paper('#9db52f', '#24482b'), paper('#d8b283', '#a8472a'), paper('#8a1c3e', '#f2b8a0'), paper('#f0f1ee', '#1b3df5')],
-      plank(a, H, M, w, h, f, row) { a.fillStyle = '#e9eded'; a.fillRect(0, f, w, h - f); M.fillStyle = 'rgb(120,0,0)'; M.fillRect(0, f, w, h - f); plankH(H, f, w, h, [[0, 90], [0.08, 196], [0.14, 205], [0.86, 205], [0.93, 190], [1, 40]]); const z = a.createLinearGradient(0, f, 0, f + 7); z.addColorStop(0, 'rgba(20,50,60,.2)'); z.addColorStop(1, 'rgba(20,50,60,0)'); a.fillStyle = z; a.fillRect(0, f, w, 7); names(row, w, f + (h - f) / 2 + 1, 14.5, 600, 4, (put) => put(a, '#0f1418')); },
-      dress(b, T, k) {
-        const { A: a, H, M, x, y, w, h } = k, base = rgb(tone(b, T)), dark = lum(base) > 142, ink = dark ? '#0b0f12' : '#ffffff', cut = y + h - 46, print = (d, c) => { a.fillStyle = c; d(a); M.fillStyle = c[1] === 'f' ? 'rgb(120,0,0)' : 'rgb(240,0,0)'; d(M); }; a.globalAlpha = 0.93; a.fillStyle = T.band; a.fillRect(x, cut, w, h); a.globalAlpha = 1; H.fillStyle = 'rgba(0,0,0,.3)'; H.fillRect(x, cut - 1, w, 1.2);
-        title(b, k, 13.5, dark ? 600 : 500, y + 15, cut - 9, (d) => print(d, ink)); if (b.no && w > 15) print((p) => { p.font = `600 ${Math.min(13.5, w * 0.5)}px ${font()}`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(b.no, x + w / 2, y + h - 22); }, lum(rgb(T.band)) > 150 ? '#1a2126' : '#fff');
-      }
+  /* ============================================================ one binding, cloth with foil, in two lights: daylight, and a lamp at night. The books stand on one thin line in front of the wall of the page */
+  const font = () => window.Look.font, cloth = (...c) => ({ c, h: 0.88 }), foilDark = { rough: 150 };
+  const MONTH = ['#6e1f28', '#7c2b22', '#80431b', '#6b5513', '#4d5b2a', '#1f4f3a', '#17494f', '#1d3e63', '#2a3270', '#47295f', '#6a2352', '#33363d'];
+  const BIND = {
+    row: 326, top: 24, board: 50, side: 0, relief: 9, round: 2.5, ribbon: '#c3202f',
+    tones: [{ month: MONTH, icon: '#4f8fc4', h: 0.9, vary: 0.01 }, cloth('#12325c', '#173a66'), cloth('#5a1d23', '#651f28'), { ...cloth('#b7a58a', '#c2b196'), dark: true }, cloth('#1c2027', '#262b33'), cloth('#1e4a3c', '#235446'), cloth('#a8482a'), cloth('#2b2f6b', '#323781'), cloth('#7d6a24'), cloth('#4a4f57'), cloth('#8a3d2a', '#96452f'), cloth('#0f5a5e'), { ...cloth('#b98a4a', '#c49556'), dark: true }, cloth('#3c2148', '#462854'), cloth('#7f1d2f')],
+    dress(b, T, k) {
+      const { x, y, w, h, foil } = k, col = T.dark ? '#2a221a' : '#efe9de', m = T.dark ? foilDark : {}, top = y + 15, low = y + h - 15; foil(m, (p) => { p.fillRect(x, top, w, 1.4); p.fillRect(x, top + 4, w, 0.8); p.fillRect(x, low - 1.4, w, 1.4); p.fillRect(x, low - 5, w, 0.8); }, col, 26);
+      title(b, k, 13.5, 500, y + 26, y + h - (b.no && w > 17 ? 44 : 26), (d) => foil(m, d, col, 12)); if (b.no && w > 17) foil(m, (p) => { p.font = `500 ${Math.min(13.5, w * 0.5)}px ${font()}`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(b.no, x + w / 2, y + h - 30); }, col);
     }
   };
-  const cfg = () => LOOK[window.Look.id], tone = (b, T = cfg().tones[b.s]) => (T.month ? T.month[(b.part + 11) % 12] : T.c[Math.floor(b.k * T.c.length)]), colour = (i) => tone(books[i]), chip = (s) => { const T = cfg().tones[s]; return T.icon || T.c[0]; };
+  /* shade: how dark the shadows are, dye: how light the cloth is (less is deeper, so the titles stand out), foot: the glow of the line on the feet of the books, gap: how much darker than the wall the empty place of a book is */
+  const LIGHT = {
+    night: { shade: 1, dye: 0.88, foot: 'rgba(255,214,170,', gap: 0.5, light: { z: 320, fall: 620, ambient: [0.24, 0.25, 0.28], exposure: 0.74, env: 1.5, color: [1, 0.93, 0.84] } },
+    day: { shade: 0.45, dye: 0.68, gap: 0.93, light: { z: 420, fall: 1500, ambient: [0.56, 0.58, 0.62], exposure: 0.8, env: 1.1, color: [1, 0.96, 0.9] } }
+  };
+  const cfg = () => { const o = LIGHT[window.Look.light() ? 'day' : 'night']; return { ...BIND, ...o, hole: rgb(window.Look.css('--ground')).map((v) => (v / 255) * o.gap) }; }, tone = (b, T = BIND.tones[b.s]) => (T.month ? T.month[(b.part + 11) % 12] : T.c[Math.floor(b.k * T.c.length)]), colour = (i) => tone(books[i]), chip = (s) => { const T = BIND.tones[s]; return T.icon || T.c[0]; };
 
   /* ============================================================ painting. a is colour, H is height, M is matter (rough, metal) */
   function fit(x, t, w) { if (x.measureText(t).width <= w) return t; let a = 0, b = t.length; while (a < b) { const m = (a + b + 1) >> 1; if (x.measureText(t.slice(0, m).trimEnd() + '…').width <= w) a = m; else b = m - 1; } return a > 2 ? t.slice(0, a).trimEnd() + '…' : ''; }
@@ -64,12 +54,10 @@ window.Shelf = (function () {
     const list = two || [fit(k.A, t, len)]; list.forEach((line, n) => line && print((p) => { p.save(); p.translate(x + w / 2 + (two ? (n ? -0.54 : 0.54) * s : 0), from); p.rotate(Math.PI / 2); p.textBaseline = 'middle'; p.textAlign = 'left'; p.fillText(line, 0, 0.5); p.restore(); }));
   }
   function paintRow(row, o, a, H, M, W, HH) {
-    const floor = HH - o.board, top = row.top, dk = o.shade; H.fillStyle = '#333'; H.fillRect(0, 0, W, HH);
-    /* shadow that the shelf above throws on the back wall and on the books */
-    const g0 = a.createLinearGradient(0, 0, 0, top + 70); g0.addColorStop(0, `rgba(0,0,0,${0.72 * dk})`); g0.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = g0; a.fillRect(0, 0, W, top + 70);
+    const floor = HH - o.board, top = row.top, dk = o.shade, groups = []; H.fillStyle = '#333'; H.fillRect(0, 0, W, HH); for (const b of row.books) { const g = groups[groups.length - 1]; if (g && b.x - g.x1 < 3) { g.x1 = b.x + b.w; g.last = b; } else groups.push({ x0: b.x, x1: b.x + b.w, last: b }); }
     for (const b of row.books) {
-      const T = o.tones[b.s], c = shade(rgb(tone(b, T)), (b.k2 - 0.5) * 0.1), h = Math.round((floor - top) * (T.h + (b.k2 - 0.5) * (T.vary ?? 0.02))), y = floor - h, x = b.x, w = b.w - 1; b.y = y; b.h = h; b.up = 0;
-      a.save(); a.fillStyle = `rgba(0,0,0,${0.5 * dk})`; a.fillRect(x - 3, y + 4, w + 9, h - 4); /* soft gap to the neighbours */
+      const T = o.tones[b.s], c = shade(rgb(tone(b, T)).map((v) => v * (T.dark ? 1 : o.dye)), (b.k2 - 0.5) * 0.1), h = Math.round((floor - top) * (T.h + (b.k2 - 0.5) * (T.vary ?? 0.02))), y = floor - h, x = b.x, w = b.w - 1; b.y = y; b.h = h; b.up = 0;
+      a.save(); a.fillStyle = `rgba(0,0,0,${0.5 * dk})`; a.fillRect(x, y + 4, w + 1, h - 4); /* soft gap to the neighbours */
       const r = o.round, shape = (p) => { p.beginPath(); p.moveTo(x, floor); p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r); p.lineTo(x + w, floor); p.closePath(); };
       shape(a); a.clip(); a.fillStyle = css(c); a.fillRect(x, y, w, h); const e = a.createLinearGradient(x, 0, x + w, 0); e.addColorStop(0, 'rgba(0,0,0,.5)'); e.addColorStop(0.16, 'rgba(0,0,0,.06)'); e.addColorStop(0.42, 'rgba(255,255,255,.05)'); e.addColorStop(0.84, 'rgba(0,0,0,.08)'); e.addColorStop(1, 'rgba(0,0,0,.55)');
       /* the round back of the book, then the threads of the cloth */
@@ -77,8 +65,12 @@ window.Shelf = (function () {
       H.globalCompositeOperation = 'overlay'; H.globalAlpha = 0.34; L.fill(H, L.cloth(), 0.5, b.k * 300, b.k2 * 300); H.fillRect(x, y, w, h); H.globalCompositeOperation = 'source-over'; H.globalAlpha = 1; a.globalCompositeOperation = 'soft-light'; a.globalAlpha = 0.5; L.fill(a, L.cloth(), 0.5, b.k * 300, b.k2 * 300); a.fillRect(x, y, w, h); a.globalCompositeOperation = 'source-over'; a.globalAlpha = 1;
       M.save(); shape(M); M.clip(); M.fillStyle = 'rgb(205,0,0)'; M.fillRect(x, y, w, h); o.dress(b, T, { A: a, H, M, x, y, w, h, foil }); a.fillStyle = e; a.fillRect(x, y, w, h); a.restore(); H.restore(); M.restore();
     }
-    /* the books stand on the board: a dark line where they touch it */
-    const g1 = a.createLinearGradient(0, floor - 26, 0, floor); g1.addColorStop(0, 'rgba(0,0,0,0)'); g1.addColorStop(1, `rgba(0,0,0,${0.4 * dk})`); a.fillStyle = g1; a.fillRect(0, floor - 26, W, 26); o.plank(a, H, M, W, HH, floor, row);
+    for (const g of groups) {
+      /* where the books touch the line it is a little darker by day, and at night the line shines up on them */
+      const f = a.createLinearGradient(0, floor - (o.foot ? 64 : 22), 0, floor); f.addColorStop(0, o.foot ? o.foot + '0)' : 'rgba(0,0,0,0)'); f.addColorStop(1, o.foot ? o.foot + '.3)' : `rgba(0,0,0,${0.4 * dk})`); a.fillStyle = f; a.fillRect(g.x0, floor - 64, g.x1 - g.x0 - 1, 64);
+      /* the last book of a group throws a soft shadow on the wall beside it */
+      const s = a.createLinearGradient(g.x1 - 1, 0, g.x1 + 19, 0); s.addColorStop(0, `rgba(0,0,0,${0.075 * dk})`); s.addColorStop(0.4, `rgba(0,0,0,${0.03 * dk})`); s.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = s; for (let i = 0; i < 6; i++) a.fillRect(g.x1 - 1, g.last.y + 8 + i * 5, 20, floor - g.last.y - 8 - i * 5);
+    }
     for (const b of row.books) if (marks.has(b.i)) ribbon(b, o, a, H, M, W, dk);
     /* foil: metal pressed a little into the cover */
     function foil(p, draw, col, deep = 34) { a.fillStyle = a.strokeStyle = col; draw(a); H.fillStyle = H.strokeStyle = `rgba(0,0,0,${deep / 100})`; draw(H); M.fillStyle = M.strokeStyle = `rgb(${p.rough ?? 74},255,0)`; draw(M); }
@@ -91,7 +83,10 @@ window.Shelf = (function () {
   /* ============================================================ which book stands where. groups: [{ name, label, books }], k makes the books of a short list thicker */
   function place(groups, width, k) {
     const rows = [], gap = 24, thick = (b) => Math.round(mix(21, 45, Math.sqrt(clamp(b.min / 120, 0.02, 1))) * k); let row = null, x = 0;
-    for (const g of groups) { let first = true; for (const b of g.books) { const w = thick(b); if (!row || x + (first && x ? gap : 0) + w > width) { row = { books: [], tags: [], end: 0 }; rows.push(row); x = 0; } else if (first && x) x += gap; if (first || !row.tags.length) row.tags.push({ x, text: first ? g.label : g.name, more: first ? g.more : '' }); row.books.push({ ...b, x, w, tag: row.tags[row.tags.length - 1] }); x += w; row.end = x; first = false; } }
+    for (const g of groups) { let first = true; for (const b of g.books) { const w = thick(b); if (!row || x + (first && x ? gap : 0) + w > width) { row = { books: [], tags: [], end: 0 }; rows.push(row); x = 0; } else if (first && x) x += gap; if (first || !row.tags.length) row.tags.push({ x, g, first, l: [] }); row.tags[row.tags.length - 1].l.push(b); row.books.push({ ...b, x, w, tag: row.tags[row.tags.length - 1] }); x += w; row.end = x; first = false; } }
+    /* every board says what stands on it: the months of the mentorship, or the lessons of a course that goes on over several boards */
+    const span = (a, z, w) => (a === z ? `, ${w} ${a}` : `, ${w}s ${a} ${z === a + 1 ? 'and' : 'to'} ${z}`);
+    for (const r of rows) for (const t of r.tags) { const l = t.l, g = t.g, a = l[0], z = l[l.length - 1]; t.text = t.first ? g.label : g.name; t.more = g.unit === 'month' ? span(a.part, z.part, 'month') + (t.first && width > 900 ? ', one colour for each month' : '') : g.unit && !t.first ? (l.every((b) => b.no) ? span(a.no, z.no, g.unit) : g.books.every((b) => !b.no) ? span(g.books.indexOf(a) + 1, g.books.indexOf(z) + 1, g.unit) : '') : ''; }
     /* a full row ends exactly at the side of the shelf */
     rows.forEach((r, n) => { if (n === rows.length - 1 && r.end < width * 0.8) return; const f = width / r.end; for (const b of r.books) { const s = Math.round(b.x * f), e = Math.round((b.x + b.w) * f); b.x = s; b.w = e - s; } for (const t of r.tags) t.x = r.books.find((b) => b.tag === t).x; }); return rows;
   }
@@ -106,7 +101,21 @@ window.Shelf = (function () {
     function build(force) {
       const w = Math.round(host.clientWidth); if (!w || (w === W && !force)) return; W = w; lamp(); drop(); const phone = w < 640, few = groups.reduce((n, g) => n + g.books.length, 0) < (phone ? 9 : 26); RH = phone ? Math.round(o.row * 0.88) : o.row; hot = null; tip.hidden = true;
       rows = place(groups, w - 2 * o.side, few ? 1.3 : 1); flat = []; for (const r of rows) { r.top = phone ? Math.round(o.top * 0.7) : o.top; for (const b of r.books) { b.x += o.side; flat.push(b); } for (const t of r.tags) t.x += o.side; } scene.style.height = rows.length * RH + 'px'; $$('.wall-row', scene).forEach((e) => e.remove());
-      const f = document.createDocumentFragment(); if (!flat.some((b) => b.i === tab)) tab = flat.length ? flat[0].i : -1; rows.forEach((r, n) => { const e = document.createElement('div'); e.className = 'wall-row'; e.style.cssText = `top:${n * RH}px;height:${RH}px`; e.innerHTML = r.books.map((b) => `<button type="button" data-b="${b.i}" tabindex="${b.i === tab ? 0 : -1}" style="left:${b.x}px;width:${b.w}px;top:${r.top}px;bottom:${o.board}px" aria-label="${esc(b.short)}, ${esc(course(b))}, ${long(b.min)}"></button>`).join(''); f.append(e); }); scene.append(f); size(); wake();
+      const f = document.createDocumentFragment(); if (!flat.some((b) => b.i === tab)) tab = flat.length ? flat[0].i : -1; rows.forEach((r, n) => { const e = document.createElement('div'); e.className = 'wall-row'; e.style.cssText = `top:${n * RH}px;height:${RH}px`; e.innerHTML = r.tags.map((t, i) => `<span class="wall-name${t.first ? '' : ' on'}" aria-hidden="true" style="left:${t.x}px;max-width:${(r.tags[i + 1] ? r.tags[i + 1].x : w) - t.x - 14}px">${esc(t.text)}${t.more ? `<i>${esc(t.more)}</i>` : ''}</span>`).join('') + r.books.map((b) => `<button type="button" data-b="${b.i}" tabindex="${b.i === tab ? 0 : -1}" style="left:${b.x}px;width:${b.w}px;top:${r.top}px;bottom:${o.board}px" aria-label="${esc(b.short)}, ${esc(course(b))}, ${long(b.min)}"></button>`).join(''); f.append(e); }); scene.append(f); names(); size(); wake();
+    }
+    /* a name that does not fit gets shorter. The last one of a board may reach to the left, a narrow place takes two lines. Nothing is ever cut */
+    function names() {
+      const all = $$('.wall-name', scene); if (!all.length) return; const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(all[0]).font; const wide = (x) => c.measureText(x).width + 2; let n = 0;
+      for (const r of rows) { let end = -14; r.tags.forEach((t, i) => {
+        const e = all[n++], next = r.tags[i + 1], room = next ? next.x - t.x - 14 : W - t.x, forms = [t.text + t.more, t.text, t.g.name, t.g.short].filter(Boolean); let x = forms.find((f) => wide(f) <= room), left = t.x;
+        if (!x && !next && (x = forms.find((f) => wide(f) <= W - end - 14))) left = W - wide(x);
+        if (x) e.innerHTML = x === forms[0] && t.more ? `${esc(t.text)}<i>${esc(t.more)}</i>` : esc(x);
+        else {
+          const w = String(t.g.short || t.g.name).split(' '), cuts = w.slice(1).map((_, k) => [w.slice(0, k + 1).join(' '), w.slice(k + 1).join(' ')]), most = (p) => Math.max(...p.map(wide)), two = cuts.sort((p, q) => most(p) - most(q))[0];
+          if (!two || most(two) > room) { e.hidden = true; return; } e.classList.add('two'); e.innerHTML = two.map(esc).join('<br>'); x = two[0].length > two[1].length ? two[0] : two[1];
+        }
+        e.style.left = `${left}px`; e.style.maxWidth = 'none'; end = left + wide(x);
+      }); }
     }
     function frame(t) {
       raf = 0; if (!S || !W || !near()) return; if (S.lost) { build(true); if (!S || S.lost) return; } const box = scene.getBoundingClientRect(), idle = !mouse && !calm() && t - woke < 45000; if (idle && !hot && t - last < 30 && !S.dirty) return ask(); last = t;
@@ -115,7 +124,7 @@ window.Shelf = (function () {
       const g = mouse && mouse[1] > box.top - 200 ? [mouse[0] - box.left, mouse[1] - cy] : [W * 0.5 + (calm() ? 0 : Math.sin(t / 5200) * W * 0.24), Math.max(0, -cy) + Math.min(innerHeight, S.h) * 0.36]; S.goal.x = g[0]; S.goal.y = g[1]; if (!S.light.x) { S.light.x = g[0]; S.light.y = g[1]; }
       const more = S.step(), goal = hot && !hot.leave ? 1 : 0; lift += (goal - lift) * (calm() ? 1 : 0.2); const move = Math.abs(goal - lift) > 0.004; if (!move && hot && hot.leave) { hot = null; S.dirty = true; } if (move) S.dirty = true;
       /* the book under the hand comes out of the shelf */
-      S.after = () => { if (!hot || !hot.r.L) return; const { b, r } = hot, e = lift, y = r.L.y, dy = -15 * e; S.box(b.x + 1, y + b.y + 3, b.w - 2, b.h - 3, 1.5, 0.86 * e, o.hole); S.box(b.x + 5 * e, y + b.y + dy + 14 * e, b.w, b.h, 9, 0.5 * e); const up = b.up || 1, k = S.dpr, on = (v) => Math.round(v * k) / k, x0 = on(b.x - 0.5), y0 = on(b.y - up), x1 = on(b.x + b.w - 0.5), y1 = on(b.y + b.h); S.piece(r.L, x0, y0, x1 - x0, y1 - y0, x0, on(y) + y0 + on(dy)); };
+      S.after = () => { if (!hot || !hot.r.L) return; const { b, r } = hot, e = lift, y = r.L.y, dy = -15 * e; S.box(b.x + 1, y + b.y + 3, b.w - 2, b.h - 3, 1.5, 0.86 * e, o.hole); S.box(b.x + 5 * e, y + b.y + dy + 14 * e, b.w, b.h, 9, 0.5 * e * (0.3 + 0.7 * o.shade)); const up = b.up || 1, k = S.dpr, on = (v) => Math.round(v * k) / k, x0 = on(b.x - 0.5), y0 = on(b.y - up), x1 = on(b.x + b.w - 0.5), y1 = on(b.y + b.h); S.piece(r.L, x0, y0, x1 - x0, y1 - y0, x0, on(y) + y0 + on(dy)); };
       cv.style.transform = `translateY(${off}px)`; if (more || move || made) S.draw(); if (more || move || made || idle) ask();
     }
     const at = (el) => { const i = el && el.dataset ? +el.dataset.b : NaN; for (const r of rows) { const b = r.books.find((q) => q.i === i); if (b) return { b, r, t: el }; } return null; }, over = (e) => at(e.target.closest && e.target.closest('[data-b]'));
@@ -134,13 +143,13 @@ window.Shelf = (function () {
     addEventListener('scroll', () => { if (near()) wake(); }, { passive: true }); addEventListener('resize', () => { if (near()) { build(); size(); wake(); } }); new ResizeObserver(() => { if (Math.round(host.clientWidth) !== W) requestAnimationFrame(() => build()); }).observe(host); document.addEventListener('visibilitychange', () => { if (near()) wake(); }); A.on('bookmark', (i) => { for (const r of rows) if (r.L && (i < 0 || r.books.some((b) => b.i === i))) { r.L.free(); r.L = null; } wake(); });
     return {
       set(list) { groups = list; build(true); }, wake() { build(); size(); wake(); }, focus, get order() { return flat.map((b) => b.i); }, get rows() { return rows.length; },
-      /* the other binding: same places, new paint, new lamp. It is drawn at once, so the change of the theme shows it finished */
+      /* the other binding: same places, new paint, new lamp. It is drawn at once, so the change of the look shows it finished */
       dress(now) { o = cfg(); if (S) { Object.assign(S.opt, o.light); S.light.z = o.light.z; } if (!W || host.offsetParent === null) { W = 0; return; } build(true); if (now) { cancelAnimationFrame(raf); raf = 0; frame(performance.now()); } }
     };
   }
 
   /* ============================================================ the takeaways come as their own file, the first time the Library opens */
-  let coming = null; const takeaways = () => coming || (coming = new Promise((ok) => { if (window.TAKEAWAYS) return ok(window.TAKEAWAYS); const s = document.createElement('script'); s.src = 'takeaways.js?v=d3236c01'; s.onload = () => ok(window.TAKEAWAYS || null); s.onerror = () => { coming = null; s.remove(); ok(null); }; document.head.append(s); }));
+  let coming = null; const takeaways = () => coming || (coming = new Promise((ok) => { if (window.TAKEAWAYS) return ok(window.TAKEAWAYS); const s = document.createElement('script'); s.src = 'takeaways.js'; s.onload = () => ok(window.TAKEAWAYS || null); s.onerror = () => { coming = null; s.remove(); ok(null); }; document.head.append(s); }));
 
   /* ============================================================ the opened book */
   let dlg = null, now = -1, before = null, hooks = { order: () => [], word() {}, go() {}, leave() {} }; const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z"/></svg>', out = 'target="_blank" rel="noopener"';
@@ -165,7 +174,7 @@ window.Shelf = (function () {
     const t = quick || (await takeaways()); if (now !== i) return; draw(t && t[i]); if (!dlg.open) { dlg.showModal(); document.documentElement.classList.add('reading'); } $('.bk-room', dlg).scrollTop = 0; const f = $('[data-shut]', dlg); if (f) f.focus({ preventScroll: true });
   }
   function shut() { if (!dlg || !dlg.open) { now = -1; return; } now = -1; const end = () => { dlg.classList.remove('out'); if (now >= 0) return; dlg.close(); dlg.innerHTML = ''; document.documentElement.classList.remove('reading'); }; hear('shut'); if (calm()) return end(); dlg.classList.add('out'); clearTimeout(before); before = setTimeout(end, 260); }
-  /* a new theme while a book is open: only its cover changes, the paper follows by itself */
+  /* a new look while a book is open: only its cover changes, the paper follows by itself */
   A.on('look', () => { if (dlg && dlg.open && now >= 0) dlg.style.setProperty('--cover', colour(now)); });
 
   /* the small picture of a video is there at once, the big one takes its place when it has arrived. Not every old video has a big one */

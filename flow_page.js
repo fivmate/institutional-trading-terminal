@@ -21,16 +21,16 @@ window.FlowPage = (function () {
       <section class="card c5 fl-need" aria-labelledby="fl-b"><h2 id="fl-b">Biggest trades <small>last ten minutes</small></h2><div id="flBig"></div></section>
       <section class="card c7" aria-labelledby="fl-r"><h2 id="fl-r">World news <small id="flDesks"></small></h2><div class="fl-news" id="flNews"></div><p class="more"><button type="button" class="btn small" data-wire="1">All headlines</button></p></section>
       <section class="card" aria-labelledby="fl-t"><h2 id="fl-t">How far you can trust this</h2><ul class="rules"><li><b>It informs, it never trades</b><p>We tested it on 860,988 five minute candles of eight markets. For the next five minutes it was right 50 to 55 times in 100. What that wins was always less than the cost of a trade.</p></li><li><b>A wall can vanish</b><p>Everyone can take a waiting order back before price arrives. So look how long a wall has been standing.</p></li><li><b>It is one exchange</b><p>The picture shows the waiting orders for contracts at Binance that follow these prices. Your broker has other clients.</p></li><li><b>Not for currencies</b><p>Banks trade currencies without an open order book. For the other share indices there is none that is free. So the page shows nothing there.</p></li></ul></section></div>`;
-    host.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.win) { S.win = +b.dataset.win; wins(); book(); } else if (b.dataset.id) { pick(b.dataset.id); $('#flBox').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } else if (b.dataset.live) X.choose(true); else if (b.dataset.wire) P.openWire(); });
+    host.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.win) { S.win = +b.dataset.win; wins(); book(); } else if (b.dataset.id) { pick(b.dataset.id); $('#flBox').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } else if (b.dataset.live) X.choose(true); else if (b.dataset.wire) P.openWire('wire'); });
     q('#flPick').addEventListener('change', (e) => pick(e.target.value)); const cv = q('#flBook'); cv.addEventListener('pointermove', (e) => { S.hover = [e.clientX, e.clientY]; tip(); }); cv.addEventListener('pointerdown', (e) => { S.hover = [e.clientX, e.clientY]; tip(); }); cv.addEventListener('pointerleave', () => { S.hover = null; C.hideTip(); });
     if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => requestAnimationFrame(() => { if (!visible()) return; book(); const n = host.clientWidth; if (n !== w) { w = n; $('#flNet')._k = ''; net(); map(); } })).observe(q('#flBox')); }
   }
   /* nothing has come from any market, and the page has waited long enough */
   const mute = () => X.on && performance.now() - S.since > 12e3 && !X.T.cols.length && X.IDS.every((id) => !X.sum(id, 60));
-  const wins = () => $$('#flWin button', S.host).forEach((b) => b.setAttribute('aria-pressed', +b.dataset.win === S.win));
+  const ramp = () => { const e = S.host && q('.fl-ramp'); if (e) e.style.background = `linear-gradient(90deg, ${STOPS[G.id].join()})`; }, wins = () => $$('#flWin button', S.host).forEach((b) => b.setAttribute('aria-pressed', +b.dataset.win === S.win));
 
   /* ============================================================ the picture. One column a second: the colour is the money that waits at that price */
-  const LUT = {}, STOPS = { chronograph: ['#0c0e11', '#121a2e', '#1c2f61', '#3050ad', '#6387f7', '#cfdbff'], daylight: ['#ffffff', '#eaefff', '#c5d1ff', '#8aa2ff', '#4060f5', '#0c219e'] };
+  const LUT = {}, STOPS = { 'wire-light': ['#ffffff', '#e9ecee', '#c9ced2', '#949ca3', '#525a61', '#14171b'], 'wire-dark': ['#0c0d0e', '#1b1c1e', '#35373a', '#66686b', '#a8a6a3', '#fbf6f0'], 'halo-light': ['#f1f3f4', '#dde1e4', '#bfc5ca', '#8c949b', '#4d555c', '#14181c'], 'halo-dark': ['#0d0e10', '#1f1a17', '#47382b', '#87694b', '#d9a873', '#fff0dc'] };
   function colours() { const k = G.id; if (LUT[k]) return LUT[k]; const s = STOPS[k].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))), t = new Uint32Array(256); for (let i = 0; i < 256; i++) { const p = (i / 255) * (s.length - 1), a = Math.min(s.length - 2, Math.floor(p)), f = p - a, c = s[a].map((v, j) => Math.round(v + (s[a + 1][j] - v) * f)); t[i] = (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; } return (LUT[k] = t); }
   const pic = document.createElement('canvas'); let geo = null, gliding = 0;
   function book() {
@@ -76,7 +76,7 @@ window.FlowPage = (function () {
   }
   function net() {
     const f = X.flow.get(S.id), el = q('#flNet'); if (!f || f.bars.length < 60) { if (el._k === 'none') return; el._k = 'none'; el._h = ''; C.drop(el); put(el, '<p class="empty">The last hours of this market are not here yet.</p>'); return; } const by = new Map(); for (const b of f.bars) { const k = Math.floor(b[0] / (5 * MIN)) * 5 * MIN; by.set(k, (by.get(k) || 0) + 2 * b[7] - b[5]); } const l = [...by].slice(-72), key = `${S.id}${l[l.length - 1].join()}${G.id}${el.clientWidth}`; if (el._k === key) return; el._k = key; const s = (v) => (v < 0 ? '−' : v > 0 ? '+' : '') + cash(Math.abs(v)), small = innerWidth < 700, tall = small ? 220 : window.PilotPage.room(el, 250, 470);
-    C.bars(el, { cats: l.map(([t]) => A.time(t)), catName: (i) => `${A.time(l[i][0])} to ${A.time(l[i][0] + 5 * MIN)}`, height: tall, left: 64, every: small ? 24 : 12, y: s, tipY: s, label: `Buying minus selling in ${X.name(S.id)}, every five minutes`, series: [{ name: 'More bought than sold', values: l.map((x) => x[1]), cls: 's1' }], tones: (v) => (v < 0 ? 'neg' : 'pos') });
+    C.bars(el, { cats: l.map(([t]) => A.time(t)), catName: (i) => `${A.time(l[i][0])} to ${A.time(l[i][0] + 5 * MIN)}`, height: tall, left: 64, every: small ? 24 : 12, y: s, tipY: (v) => cash(Math.abs(v)), nameOf: (v) => (v < 0 ? 'More sold than bought' : 'More bought than sold'), label: `Buying minus selling in ${X.name(S.id)}, every five minutes`, series: [{ name: 'More bought than sold', values: l.map((x) => x[1]), cls: 's1' }], tones: (v) => (v < 0 ? 'neg' : 'pos') });
   }
 
   /* ============================================================ all markets, unusual moves, biggest trades, headlines */
@@ -104,12 +104,12 @@ window.FlowPage = (function () {
   /* ============================================================ life of the page */
   function pick(id) { if (!X.has(id)) return; S.id = id; Object.assign(S, { need: 0, mid: null, lo: 0, hi: 0, peak: 0 }); if (!S.host) return; X.listen(id); $('#flNet')._k = ''; q('#flWalls')._t = 0; put(q('#flWalls'), ''); book(); big(); slow(); }
   function show(host) {
-    clearTimeout(S.bye); if (!S.host) { S.host = host; build(host); wins(); } S.on = true; if (!S.since) { S.since = performance.now(); setTimeout(slow, 12500); } if (!S.id) S.id = X.has(A.live.id) ? A.live.id : 'XAU/USD'; if (X.T.id === S.id) { book(); big(); slow(); } else pick(S.id);
+    clearTimeout(S.bye); if (!S.host) { S.host = host; build(host); wins(); ramp(); } S.on = true; if (!S.since) { S.since = performance.now(); setTimeout(slow, 12500); } if (!S.id) S.id = X.has(A.live.id) ? A.live.id : 'XAU/USD'; if (X.T.id === S.id) { book(); big(); slow(); } else pick(S.id);
   }
   /* the picture goes on for three minutes after you left, so nothing is lost when you come back soon */
   function hide() { S.on = false; S.hover = null; C.hideTip(); clearTimeout(S.bye); S.bye = setTimeout(() => X.hush(), 18e4); }
   let n = 0; A.on('sense', (what) => { if (what === 'switch') { S.since = performance.now(); setTimeout(slow, 12500); } if (!visible()) return; if (what === 'tape') { if (S.mute && !mute()) slow(); if (!gliding) book(); if (++n % 2 === 0) { split(); big(); } } else if (what === 'flow') slow(); else if (what === 'news') news(); else if (what === 'note') notes(); else if (what === 'switch') { if (X.on) pick(S.id); else { slow(); book(); } } });
   A.on('minute', () => { if (visible()) { notes(); news(); } });
-  A.on('look', () => { if (visible()) { $('#flNet')._k = ''; say(); book(); net(); map(); } }); A.on('settings', () => { if (visible()) { $('#flNet')._k = ''; slow(); } }); document.addEventListener('visibilitychange', () => { if (visible()) { book(); slow(); } });
+  A.on('look', () => { ramp(); if (visible()) { $('#flNet')._k = ''; say(); book(); net(); map(); } }); A.on('settings', () => { if (visible()) { $('#flNet')._k = ''; slow(); } }); document.addEventListener('visibilitychange', () => { if (visible()) { book(); slow(); } });
   return { show, hide, pick, book, get id() { return S.id; } };
 })();

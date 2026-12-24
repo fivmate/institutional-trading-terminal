@@ -1,7 +1,7 @@
 /**
  * Institutional Trading Terminal // Trading Floor
  * The first page: the hour in New York, the open market and what to do right now, then the plan, the setup check, the week, the clock and
- * what really happened today. The big picture is the watch (watch.js) in the dark theme and the glass room (glass.js) in the bright one.
+ * what really happened today. The big picture behind it is made by scene.js.
  */
 window.Floor = (function () {
   'use strict';
@@ -35,6 +35,7 @@ window.Floor = (function () {
   const HEAD = { overnight: 'The night is quiet.', london: 'London is open.', ldnlunch: 'London lunch.', nyam: 'New York morning.', lunch: 'New York lunch.', nypm: 'New York afternoon.', after: 'The day is done.', asia: 'Asia sets the range.' };
   const nyDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', day: 'numeric', month: 'long' }), nyTime = (t) => window.Clock.time(t, { ...A.set, timezone: 'America/New_York' });
   const dated = (t) => { const p = {}; for (const x of nyDate.formatToParts(t)) p[x.type] = x.value; return `${p.weekday}, ${p.day} ${p.month}, ${nyTime(t)} in New York`; };
+  const tie = (s) => s.replace(/\d+ (?:h|min)\b(?: \d+ min\b)?/g, (x) => x.replace(/ /g, '\u00a0'));
   function hour(t = F.now()) {
     const tc = A.context(t), next = soonest(E.SESSIONS.filter((x) => x.kind === 'prime'), t), wait = next ? `${next.q.id === 'london' ? 'The London killzone' : next.q.name} starts in ${A.span(next.at - t)}.` : '';
     if (tc.weekend) return { head: live.m.kind === 'crypto' ? 'It is the weekend.' : 'The markets are closed.', left: live.m.kind === 'crypto' ? 'Crypto trades on, the lessons rest. Good time to study.' : 'Good time to study. They open on Sunday evening.', tc };
@@ -49,6 +50,17 @@ window.Floor = (function () {
   const SOFT = new Set(['raid', 'shift', 'zone']);
   /* a signal needs six rules. The seventh, a cheap or expensive price, only gives points, so say it when it was missing */
   const rulesOf = (g, at) => (!g.miss ? 'All needed rules met.' : !g.miss.length ? `All seven rules met${at}.` : `${7 - g.miss.length} of 7 rules met${at}${g.miss.includes('price') ? `: the price was in the ${g.side === 'BULL' ? 'expensive' : 'cheap'} half of the range` : ''}.`);
+  /* the points a rule brought. Signals from before this was built have none */
+  const points = (x) => (x.pts ? `${x.pts > 0 ? '+' : '−'}${Math.abs(x.pts)}` : '');
+  /* the model has a name once the sweep and the entry gap are there. The plain one also needs its shift */
+  const modelOf = (g, ev) => (g ? g.model : ev.zone && (ev.model !== 'Sweep + shift' || ev.parts.some((x) => x.id === 'shift' && x.ok)) ? ev.model : '') || '';
+  /* the score on its wire. It is lit up to the score, every rule that fits is one piece of it, and a notch stands where a signal begins. What a rule against it took away stays dark behind the end */
+  const HELD = { bias: 'held at 55 while the bigger picture is unclear', against: 'held at 55 against the bigger picture', time: 'held at 60 at this time of day', top: '98 is the most a setup can get' }; let pinned = false;
+  const scoreLine = (n, need, held, set, model) => {
+    if (n == null) return ''; const all = set.some((x) => x.pts) ? set.map((x, i) => (x.pts > 0 ? `<s class="k${i}" style="width:${x.pts}%"></s>` : '')).join('') : `<s style="width:${n}%"></s>`, say = [model && `<b>${esc(model)}</b> model`, held && HELD[held === 'bias' && set.some((x) => x.id === 'bias' && x.ok === false) ? 'against' : held]].filter(Boolean).join(', ');
+    return `<button type="button" class="fit${n >= need ? ' ok' : ''}" aria-pressed="${pinned}" aria-label="Score ${n} of 100. A signal needs ${need}. Show the points of every rule" style="--v:${n / 100};--m:${need / 100}"><span>Score</span><b class="num">${n}</b>${Math.abs(n - need) > 10 && need < 96 ? `<small class="num">${need}</small>` : ''}<i class="meter"><span class="gone">${all}</span><span class="lit">${all}</span><u></u></i></button>${say ? `<p class="fit-say">${say[0].toUpperCase() + say.slice(1)}</p>` : ''}`;
+  };
+  document.addEventListener('click', (e) => { if (!e.target.closest || !e.target.closest('.fit')) return; pinned = !pinned; $$('.chk').forEach((c) => { c.classList.toggle('pts', pinned); const f = $('.fit', c); if (f) f.setAttribute('aria-pressed', pinned); }); });
   function check(v, { plan = true, record = true, now = F.now(), act = '' } = {}) {
     const g = v.signal, own = g && g.rules, ev = v.ev, set = own ? own.parts : record && live.state === 'still' ? ev.parts.map((x) => (x.id === 'time' ? { ...x, ok: false } : x)) : ev.parts, /* without new prices it is never the right time */ buy = g ? g.side === 'BULL' : ev.s > 0, done = A.met({ parts: set }), next = own ? null : set.find((x) => x.id !== 'extra' && x.ok !== true);
     /* while a signal lives the list shows its own rules, as they stood when it came. Without a date in the Simulator: the day is a secret there */
@@ -57,20 +69,20 @@ window.Floor = (function () {
     const old = !own && now - v.closed > 12e5 ? `Last candle closed at ${A.time(v.closed)}. ` : '';
     const rows = set.filter((x) => x.id !== 'extra').map((x, i) => {
       const cls = x.ok === true ? 'on' : x.ok === false && !SOFT.has(x.id) ? 'no' : '', w = WORDS[x.id][x.ok === true ? 0 : x.ok === false ? 1 : 2];
-      const say = x === next && cls !== 'no' ? 'Next' : '', d = x.detail === '–' || !x.detail ? '' : x.id === 'time' ? (record && !own ? timeRow(v, x.detail, now) : old + A.inNY(x.detail)) : x.detail;
-      return `<li class="${cls}${x === next ? ' next' : ''}" style="--i:${i}">${A.ring(cls)}<b>${esc(x.name)}</b>${cls === 'no' ? '' : `<em${say ? '' : ' class="sr"'}>${esc(say || w)}</em>`}${d || cls === 'no' ? `<span>${cls === 'no' ? `<i>${esc(w)}${d ? '.' : ''}</i> ` : ''}${esc(d && d[0].toUpperCase() + d.slice(1))}</span>` : ''}</li>`;
+      const say = x === next && cls !== 'no' ? 'Next' : '', pt = points(x), d = x.detail === '–' || !x.detail ? '' : x.id === 'time' ? (record && !own ? timeRow(v, x.detail, now) : old + A.inNY(x.detail)) : x.detail;
+      return `<li class="${cls}${x === next ? ' next' : ''}" style="--i:${i}">${A.ring(cls)}<b>${esc(x.name)}</b>${cls === 'no' ? '' : `<em${say ? '' : ' class="sr"'}>${esc(say || w)}${say && pt ? `<i class="pt num">, ${pt}</i>` : ''}</em>`}${pt && !say ? `<em class="pt num${x.pts < 0 ? ' less' : ''}">${pt}</em>` : ''}${d || cls === 'no' ? `<span>${cls === 'no' ? `<i>${esc(w)}${d ? '.' : ''}</i> ` : ''}${esc(d && d[0].toUpperCase() + d.slice(1))}</span>` : ''}</li>`;
     }).join('');
-    const extra = set.find((x) => x.id === 'extra' && x.ok === true), more = extra ? `<li class="plus">${A.ring('plus')}<b>${esc(extra.name)}</b><em>Bonus</em><span>${esc(extra.detail)}</span></li>` : '';
+    const extra = set.find((x) => x.id === 'extra' && x.ok === true), more = (extra ? `<li class="plus">${A.ring('plus')}<b>${esc(extra.name)}</b><em${points(extra) ? ' class="pt num"' : ''}>${points(extra) || 'Bonus'}</em><span>${esc(extra.detail[0].toUpperCase() + extra.detail.slice(1))}</span></li>` : '') + (!own && ev.chop ? `<li class="no">${A.ring('no')}<b>Both sides are raided</b><em class="pt num less">−36</em></li>` : '');
     const p = (q) => A.price(ev.s * q), cell = (name, val, cls = '') => `<div class="${cls}"><span>${name}</span><b>${val}</b></div>`, n = g && g.miss ? 7 - g.miss.length : g ? 7 : done;
     const show = g ? [g.entry, g.sl, g.tp1, g.tp2].map((q) => A.price(q)) : ev.entry != null ? [p(ev.entry), p(ev.stop), p(ev.tp1), p(ev.tp2)] : null;
-    return `<div class="chk${ev.ready || g ? ' ready' : ''}"><div class="chk-top"><div><b>${g ? (g.st === 'FILLED' ? `${buy ? 'Buy' : 'Sell'} signal is running` : `${buy ? 'Buy' : 'Sell'} signal`) : `Watching the ${buy ? 'buy' : 'sell'} side`}</b><span>${g ? `${rulesOf(g, came)} Score ${g.score} of 100.` : record && live.state === 'still' ? 'No new prices right now. The rules go on with the next candle.' : record && live.second ? 'The main price source is slow. Wait for its candles.' : record && over(v, now) ? AGAIN : ev.why ? `${esc(A.inNY(record ? byNow(v, ev.why, now) : ev.why))}.` : 'The rules are checked at every closed candle.'}</span></div><b class="chk-n num">${n}<small> of 7</small></b></div>
+    return `<div class="chk${ev.ready || g ? ' ready' : ''}${pinned ? ' pts' : ''}"><div class="chk-top"><div><b>${g ? (g.st === 'FILLED' ? `${buy ? 'Buy' : 'Sell'} signal is running` : `${buy ? 'Buy' : 'Sell'} signal`) : `Watching the ${buy ? 'buy' : 'sell'} side`}</b><span>${g ? `${rulesOf(g, came)}` : record && live.state === 'still' ? 'No new prices right now. The rules go on with the next candle.' : record && live.second ? 'The main price source is slow. Wait for its candles.' : record && over(v, now) ? AGAIN : ev.why ? `${esc(A.inNY(record ? byNow(v, ev.why, now) : ev.why))}.` : 'The rules are checked at every closed candle.'}</span></div><b class="chk-n num">${n}<small> of 7</small></b></div>${scoreLine(g ? g.score : ev.score, g ? (own && own.need) || A.rules.minScore : ev.need, g ? own && own.held : ev.held, set, modelOf(g, ev))}
       <ol class="rings seven${done === 7 ? ' all' : ''}">${rows}${more}</ol>
       ${plan && show ? `<div class="chk-plan num">${cell(g ? 'Entry' : 'Entry if it completes', show[0])}${cell('Stop', show[1], 's')}${cell('Target 1', show[2], 't')}${cell('Target 2', show[3], 't')}</div>` : ''}
       ${act}${record ? `<p class="honest">${past()}</p>` : ''}</div>`;
   }
   /* puts a new list in place. The ring of a rule that has just become true closes and gets its check, a new list is drawn from top to bottom */
   function swap(el, html) {
-    const was = [...el.querySelectorAll('.rings > li')].map((x) => x.classList.contains('on')); el.innerHTML = html; const now = el.querySelectorAll('.rings > li'); if (!now.length) return;
+    const was = [...el.querySelectorAll('.rings > li')].map((x) => x.classList.contains('on')), a = document.activeElement, key = a && a !== el && el.contains(a) ? (a.matches('.fit') ? '.fit' : a.matches('[data-plan]') ? '[data-plan]' : a.matches('[data-tf]') ? `[data-tf="${a.dataset.tf}"]` : a.matches('a') ? 'a' : '') : ''; el.innerHTML = html; if (key) { const b = el.querySelector(key); if (b) b.focus({ preventScroll: true }); } const now = el.querySelectorAll('.rings > li'); if (!now.length) return;
     if (!was.length) el.querySelector('.rings').classList.add('draw'); else now.forEach((x, i) => { if (x.classList.contains('on') && was[i] === false) x.classList.add('new'); });
   }
   /* ICT leaves crypto out of the lessons, so every place that shows these rules on a crypto market says it */
@@ -134,26 +146,7 @@ window.Floor = (function () {
   const tested = () => { const S = (window.PROOF_DATA && window.PROOF_DATA.signals) || [], n = S.reduce((a, x) => a + x.n, 0); return { S, n, avg: S.reduce((a, x) => a + x.n * x.avg, 0) / (n || 1) }; };
   function past() {
     const { S, avg } = tested(), here = S.filter((x) => x.id === live.id && x.tf === live.tf && x.n >= 30)[0], r = (x) => `${x < 0 ? 'lost' : 'made'} ${Math.abs(x).toFixed(2)}R a trade`;
-    return `<b>Study signal.</b> Tested on past prices with fees, these setups ${r(avg)}${here ? `; ${esc(here.name)} ${here.tf} ${r(here.avg)} over ${here.n} trades` : ''}. The <a href="#playbook">Daily Playbook</a> is the main guide.`;
-  }
-
-  /* ============================================================ 25 years of the plan against just holding */
-  let kept = null;
-  function record() {
-    const R = window.TrackRecord, D = window.PROOF_DATA; if (!R || !D) return null; const size = window.NightShift && window.NightShift.useSize ? 'learn' : 1; if (kept && kept.size === size) return kept;
-    const a = R.run(D, { rule: 'PLAY', size, fee: 0.03 }), h = R.run(D, { rule: 'HOLD', size: 1, fee: 0.03 }), at = []; let was = ''; a.times.forEach((t, i) => { const d = new Date(t), k = d.getUTCFullYear() * 12 + d.getUTCMonth(); if (k !== was) at.push(i); was = k; }); if (at[at.length - 1] !== a.times.length - 1) at.push(a.times.length - 1);
-    return (kept = { size, t: at.map((i) => a.times[i]), a: at.map((i) => a.equity[i]), h: at.map((i) => h.equity[i]), worst: a.worst, hold: h.worst, end: a.end, hEnd: h.end });
-  }
-  const cash = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
-  function paintRecord() {
-    const r = record(), el = $('#recCurve'), W = el.clientWidth; if (!r || !W) return; const k = r.worst / r.hold, deep = k < 0.28 ? 'about a quarter as deep' : k < 0.38 ? 'about a third as deep' : k < 0.46 ? 'less than half as deep' : k < 0.56 ? 'about half as deep' : `${Math.round(k * 100)}% as deep`;
-    say($('#recSub'), `25 years of real prices, fees included. The daily rule earned less than just holding, but its worst fall was ${deep}.`);
-    const s = tested(), pc = (v) => `−${Math.round(v * 100)}%`; put($('#recFacts'), `<div><b>${pc(r.worst)}</b><span>worst fall with the rule</span></div><div><b>${pc(r.hold)}</b><span>worst fall with holding</span></div><div><b>${s.avg < 0 ? '−' : '+'}${Math.abs(s.avg).toFixed(2)}R</b><span>average of ${s.n} ICT test trades, so they stay practice</span></div>`);
-    if (el._w === W && el._r === r) return; el._w = W; el._r = r; const H = W < 520 ? 230 : 300, right = 92, n = r.t.length, all = [...r.a, ...r.h], lo = Math.log(Math.min(...all) * 0.96), hi = Math.log(Math.max(...all) * 1.04), x = (i) => (i / (n - 1)) * (W - right), y = (v) => H - 28 - ((Math.log(v) - lo) / (hi - lo)) * (H - 40), F1 = (v) => v.toFixed(1), path = (l) => 'M' + l.map((v, i) => `${F1(x(i))} ${F1(y(v))}`).join('L'), area = (l) => `${path(l)}L${F1(x(n - 1))} ${H - 28}L0 ${H - 28}Z`;
-    const years = [2005, 2010, 2015, 2020, 2025].filter((q) => W > 520 || q % 10 === 5).map((q) => { const i = r.t.findIndex((t) => new Date(t).getUTCFullYear() === q); return `<path class="yr" d="M${C.mid(x(i))} 6V${H - 26}"/><text x="${F1(x(i))}" y="${H - 6}" text-anchor="middle">${q}</text>`; }).join(''); let y1 = y(r.h[n - 1]), y2 = y(r.a[n - 1]); const mid = (y1 + y2) / 2; if (y2 - y1 < 44) { y1 = mid - 22; y2 = mid + 22; }
-    el.innerHTML = `<svg class="rec" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="From $5,000 in ${new Date(r.t[0]).getUTCFullYear()} the daily rule made ${cash(r.end)}, just holding made ${cash(r.hEnd)}"><defs><linearGradient id="recH" x2="0" y2="1"><stop class="gh"/><stop class="gh" offset="1" style="stop-opacity:.03"/></linearGradient><linearGradient id="recA" x2="0" y2="1"><stop class="ga"/><stop class="ga" offset="1" style="stop-opacity:.05"/></linearGradient><linearGradient id="recL"><stop class="la"/><stop class="lb" offset="1"/></linearGradient></defs>${years}<path class="ha" fill="url(#recH)" d="${area(r.h)}"/><path class="aa" fill="url(#recA)" d="${area(r.a)}"/><path class="hl" d="${path(r.h)}"/><path class="al" stroke="url(#recL)" d="${path(r.a)}"/><g class="end"><text x="${W - right + 10}" y="${F1(y1 + 4)}" class="hv">${cash(r.hEnd)}</text><text x="${W - right + 10}" y="${F1(y1 + 21)}">holding</text><text x="${W - right + 10}" y="${F1(y2 + 10)}" class="av">${cash(r.end)}</text><text x="${W - right + 10}" y="${F1(y2 + 27)}">the rule</text></g><g class="spot" visibility="hidden"><path d="M0 6V${H - 28}"/><circle r="5" class="hc"/><circle r="5" class="ac"/></g></svg>`;
-    const g = $('.spot', el), svg = $('svg', el); let at = n - 1; const show = (i, X, Y) => { at = Math.max(0, Math.min(n - 1, i)); g.setAttribute('visibility', 'visible'); $('path', g).setAttribute('transform', `translate(${C.mid(x(at))} 0)`); $('.hc', g).setAttribute('transform', `translate(${F1(x(at))} ${F1(y(r.h[at]))})`); $('.ac', g).setAttribute('transform', `translate(${F1(x(at))} ${F1(y(r.a[at]))})`); const b = svg.getBoundingClientRect(); C.showTip(`<b>${new Date(r.t[at]).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><div><span>The rule</span><strong>${cash(r.a[at])}</strong></div><div><span>Just holding</span><strong>${cash(r.h[at])}</strong></div>`, X ?? b.left + x(at), Y ?? b.top + 60); }, off = () => { g.setAttribute('visibility', 'hidden'); C.hideTip(); };
-    svg.addEventListener('pointermove', (e) => { const b = svg.getBoundingClientRect(); show(Math.round(((e.clientX - b.left) / (W - right)) * (n - 1)), e.clientX, e.clientY - 30); }); svg.addEventListener('pointerleave', off); svg.addEventListener('blur', off); svg.addEventListener('keydown', (e) => { const d = { ArrowLeft: -3, ArrowRight: 3, Home: -n, End: n }[e.key]; if (d) { show(at + d); e.preventDefault(); } else if (e.key === 'Escape') off(); });
+    return `<b>Study signal.</b> The score shows how well the rules fit, not the chance to win: in 3,486 past setups, high scores won no more often than low ones. After fees these setups ${r(avg)}${here ? `; ${esc(here.name)} ${here.tf} ${r(here.avg)} over ${here.n} trades` : ''}. The <a href="#playbook">Daily Playbook</a> is the main guide.`;
   }
 
   /* ============================================================ on the clock */
@@ -182,15 +175,15 @@ window.Floor = (function () {
       for (const q of v.shifts) if (q.t + live.ms >= from && q.type === 'MSS') rows.push({ t: q.t + live.ms, html: `<b>Structure shift ${q.s > 0 ? 'up' : 'down'}</b> through ${A.price(q.p)}` });
       for (const g of live.list) { if (g.time >= from) rows.push({ t: g.time, html: `<b>Study ${g.side === 'BULL' ? 'buy' : 'sell'} signal</b>, ${g.score} of 100, entry ${A.price(g.entry)}` }); if (g.endedAt >= from && g.st !== 'ARMED') rows.push({ t: g.endedAt, html: g.st === 'DONE' ? `<b>Signal finished ${A.rText(g.r)}</b>` : `Signal ${g.st === 'MISSED' ? 'missed: target came first' : 'expired'}` }); }
     }
-    for (const e of N.between(from, t, live.id)) if (!e.allDay && e.impact === 'HIGH') rows.push({ t: e.ts, html: `<b>${esc(e.title)}</b> released` });
+    for (const e of N.between(from, t, live.id)) if (!e.allDay && e.impact === 'HIGH') { const R = window.Aftermath, f = R && R.figures(e), off = R && R.lost(e), d = R ? R.brief(e.ts, live.id) : null; rows.push({ t: e.ts, key: `${e.ts}${e.code}`, news: d != null, html: `<b>${esc(e.title)}</b>${f ? ` ${f[0][1]}${f[0][2] ? `, ${f[0][2]} before` : ''}` : off ? ' did not come out at its hour' : ' released'}${d && !off ? `. ${d}` : ''}` }); }
     for (const x of A.account.list.slice(0, 60)) { if (A.account.idOf(x) !== live.id) continue; if (x.openedAt >= from && x.status !== 'WAITING' && x.status !== 'CANCELLED') rows.push({ t: x.openedAt, html: `<b>Demo ${x.side === 'BULL' ? 'buy' : 'sell'}</b> filled at ${A.price(x.entry)}` }); if (x.closedAt >= from && x.status !== 'CANCELLED') rows.push({ t: x.closedAt, html: `<b>Demo trade closed ${A.usd(x.pnl || 0, true)}</b>` }); }
     return rows.sort((a, b) => b.t - a.t).slice(0, 40);
   }
-  let seen = null;
+  let seen = null, every = false, newest = 0; const FEW = 8; /* only what happens now lights up. Older rows that come with another market or price source stay quiet */
   function paintTape() {
-    const el = $('#tape'), rows = live.view ? tapeRows() : [], first = !seen, now = new Set(rows.map((r) => r.html)); if (!live.view) { el.innerHTML = '<li class="empty">The list starts when the candles are here.</li>'; return; }
-    const html = rows.length ? rows.map((r) => `<li${!first && !seen.has(r.html) ? ' class="new"' : ''}><time>${A.time(r.t)}</time><span>${r.html}</span></li>`).join('') : '<li class="empty">Quiet so far. Sweeps, shifts, signals and news are written here as they happen.</li>';
-    if (el.dataset.h !== html.replace(/ class="new"/g, '')) { el.dataset.h = html.replace(/ class="new"/g, ''); el.innerHTML = html; } seen = now;
+    const el = $('#tape'), all = live.view ? tapeRows() : [], rows = every ? all : all.slice(0, FEW), first = !seen, now = new Set(all.map((r) => r.key || r.html)), more = $('#tapeAll'); more.parentNode.hidden = all.length <= FEW; say(more, every ? 'Show fewer' : `Show all ${all.length}`); more.setAttribute('aria-expanded', String(every)); if (!live.view) { delete el.dataset.h; el.innerHTML = '<li class="empty">The list starts when the candles are here.</li>'; return; }
+    const html = rows.length ? rows.map((r) => `<li${!first && r.t > Math.max(newest - 5 * 6e4, F.now() - 6 * 6e4) && !seen.has(r.key || r.html) ? ' class="new"' : ''}><time>${A.time(r.t)}</time>${r.news ? `<button type="button" data-news="${r.t}" title="What it did">${r.html}${A.ico('chev')}</button>` : `<span>${r.html}</span>`}</li>`).join('') : '<li class="empty">Quiet so far. Sweeps, shifts, signals and news are written here as they happen.</li>';
+    if (el.dataset.h !== html.replace(/ class="new"/g, '')) { el.dataset.h = html.replace(/ class="new"/g, ''); el.innerHTML = html; } seen = now; if (all.length) newest = all[0].t;
   }
 
   /* ============================================================ the big price: every digit rolls */
@@ -199,63 +192,56 @@ window.Floor = (function () {
     const d = $$('.d > span', el); [...text.replace(/\D/g, '')].forEach((c, i) => d[i] && d[i].style.setProperty('--n', c)); el.firstChild.textContent = text;
   }
 
-  /* ============================================================ the picture: watch or glass */
-  let watch = null, glass = null, back = null, open = false, cone = null; const bright = () => window.Look.light(), scene = () => (bright() ? glass : watch), touch = () => matchMedia('(pointer: coarse)').matches;
-  const active = () => { const t = F.now(), tc = E.timeContext(t, { kind: 'index', settings: A.rules }); return tc.weekend ? '' : tc.session.id; };
+  /* ============================================================ the picture (scene.js) */
+  let scene = null, back = null, open = false, cone = null;
   function mount() {
-    watch = window.Watch.mount({ host: $('#hero'), canvas: $('#watch'), now: F.now, active, onTurn(t) { const L = live.m15; let b = null; if (t && L.length) { let i = L.length - 1; while (i > 0 && L[i].time > t) i--; b = L[i].time <= t ? L[i] : null; } back = b ? { t, b } : null; paintHero(); paintRange(); } });
-    glass = window.Glass.mount({ host: $('#hero'), canvas: $('#glass'), label: $('#day'), text(p, last) { const today = last && F.now() < p.day.time + DAY, d = new Date(p.day.time).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); return `<b>${A.price(p.v)}</b>${today ? 'Today' : d.replace(/^(\w+), (\w+) (\d+)$/, '$1 $3 $2')} <span class="${A.tone(p.m)}">${A.pct(p.m)}</span>`; } });
-    $('#tower').addEventListener('click', (e) => { if (e.target.closest('[data-tf15]')) A.openMarket(live.id, '15m'); }); weekTips($('#weekBox'), () => live); let raf = 0; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (open) { paintWeek(); paintRecord(); } }); });
+    scene = window.Scene.mount({ hero: $('#hero'), label: $('#day'), top: () => $('.top').offsetHeight, onTurn(p) { back = p; paintHero(); hint(); } });
+    $('#tower').addEventListener('click', (e) => { if (e.target.closest('[data-tf15]')) A.openMarket(live.id, '15m'); }); weekTips($('#weekBox'), () => live); let raf = 0; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (open) { paintWeek(); } }); }); $('#tapeAll').addEventListener('click', () => { every = !every; paintTape(); if (!every) $('.f-tape').scrollIntoView({ block: 'nearest' }); });
+    /* the first page is short: what to do, the bot, the plan and the clock. One button brings the rest, and it is remembered */
+    const more = $('#moreBtn'), grid = $('.floor-grid'), all = (on) => { grid.classList.toggle('all', on); more.textContent = on ? 'Show less' : 'Show everything'; more.setAttribute('aria-expanded', String(on)); }; all(!!A.read('ict_v8_all', 0)); more.addEventListener('click', () => { const on = !grid.classList.contains('all'); all(on); A.write('ict_v8_all', on ? 1 : 0); shown = drawn = ''; paint(); if (!on) more.scrollIntoView({ block: 'center' }); });
   }
-  const upToday = () => F.MARKETS.filter((m) => { const q = F.quotes.get(m.id); return q && q.prev && q.price && (m.id === live.id && live.price ? live.price : q.price) / q.prev - 1 > 0.00005; }).length;
-  function paintScene() {
-    if (!open) return; if (!bright()) return watch.set({ risk: (A.account.limits ? A.account.limits().open : 0) / Math.max(1, A.account.balance) * 100, up: upToday() });
-    days();
-  }
-  function days() { const q = F.quotes.get(live.id), d = q && (q.days || q.view); if (!d || d.length < 6) return; const list = d.slice(-29), z = list[list.length - 1]; if (live.price && F.now() < z.time + DAY) list[list.length - 1] = { ...z, close: live.price }; glass.set(list, live.id); }
-  const hint = () => say($('#heroHint'), bright() ? `Every pane is one real day of ${live.m.name}` : `Take the hand and turn it back to see an earlier price`);
+  /* one line under the picture: how to use it, and after the first time what the next hours may bring */
+  const hint = () => { const p = cone && cone.pts[15], halo = window.Look.art === 'halo'; say($('#heroHint'), halo && !scene.used ? `One turn is one day. Take the ${window.Look.light() ? 'point' : 'light'} and turn it back` : p && live.view ? `${halo ? 'Next' : 'Dotted: the next'} 4 ${live.m.kind === 'crypto' ? '' : 'trading '}hours, 8 times in 10 between ${A.price(p.lo)} and ${A.price(p.hi)}` : ''); };
 
-  /* the learned range in words: the next four trading hours */
-  function paintRange() {
-    cone = live.id && window.NightShift ? window.NightShift.cone(live.id, 44) : null; const p = cone && cone.pts[15]; put($('#hRange'), p && live.view && !back ? `Next 4 ${live.m.kind === 'crypto' ? '' : 'trading '}hours, 8 times in 10: <b>${A.price(p.lo)}</b> to <b>${A.price(p.hi)}</b>` : '');
-  }
+  /* the learned range: where price should stay in the next four trading hours. The picture draws it */
+  function paintRange() { cone = live.id && window.NightShift ? window.NightShift.cone(live.id, 44) : null; scene.cone(cone); hint(); }
 
   /* ============================================================ painting */
   function dayMove() { const q = F.quotes.get(live.id); return q && q.prev && live.price ? { abs: live.price - q.prev, pct: live.price / q.prev - 1, prev: q.prev } : null; }
   function paintPrice() {
-    const p = back ? back.b.close : live.price, big = $('#hPrice'); big.classList.toggle('unlit', !p); roll(big, p ? A.price(p) : '–'); const m = dayMove(), el = $('#hChange');
-    if (back) { const d = live.price / back.b.close - 1; return put(el, `<span class="${A.tone(d)}">${A.pct(d)} since then</span>`); }
+    const p = back ? back.p : live.price, big = $('#hPrice'); big.classList.toggle('unlit', !p); roll(big, p ? A.price(p) : '–'); const m = dayMove(), el = $('#hChange');
+    if (back) { const d = live.price / back.p - 1; return put(el, `<span class="${A.tone(d)}">${A.pct(d)} since then</span>`); }
     const way = m && A.tone(m.pct), gap = m && A.price(Math.abs(m.abs)); put(el, m ? `<span class="${way}">${way ? '<i class="arrow"></i>' : ''}${A.pct(m.pct)}</span> <span class="dim">${/[1-9]/.test(gap) ? (m.abs > 0 ? '+' : '−') : ''}${gap} today</span>` : '<span>&nbsp;</span>');
   }
   function paintHero() {
-    const h = hour(), v = verdict(); say($('#hDate'), dated(back ? back.t : F.now())); say($('#hHead'), back ? `Back at ${nyTime(back.t)}.` : h.head); say($('#hLeft'), back ? 'Let go to return to now.' : h.left);
+    const h = hour(), v = verdict(); say($('#hDate'), dated(back ? back.t : F.now())); say($('#hHead'), back ? `Back at ${nyTime(back.t)}.` : h.head); say($('#hLeft'), back ? 'Let go to return to now.' : tie(h.left));
     say($('#hName'), live.m.name); const s = $('#hFeed'), shut = live.view && !E.marketOpen(F.now(), live.m.kind), k = shut ? 'shut' : live.state; s.className = `feed ${k}`; say(s, shut ? 'Closed' : { load: 'Connecting', live: F.broker.on && live.m.src !== 'binance' ? 'Live, your broker' : 'Live', slow: 'Slow', down: 'Offline', still: 'Not traded now' }[k]);
-    paintPrice(); const w = $('#hWord'); say(w, back ? 'What happened next' : v.word); w.dataset.tone = back ? 'mid' : v.tone; say($('#hWhy'), back ? 'is on the chart. Nobody knew it at that hour.' : v.why); hint();
+    paintPrice(); const w = $('#hWord'); say(w, back ? 'What happened next' : v.word); w.dataset.tone = back ? 'mid' : v.tone; say($('#hWhy'), back ? 'is on the chart. Nobody knew it at that hour.' : tie(v.why)); hint();
   }
   let shown = '';
   function paintCheck() { const el = $('#tower'), v = live.view, html = live.quiet || (live.thin && !v) ? `<p class="empty">${live.quiet ? 'Day, week and month charts show zones and levels. The seven rules need a chart from 1m to 12h.' : 'This chart has too few candles for the seven rules.'}</p><button type="button" class="btn" data-tf15>Check the 15m chart</button>` : v ? check(v) : `<p class="empty">${live.state === 'down' ? 'No candles from the price feed right now.' : 'Reading the candles.'}</p>`; if (html === shown) return; shown = html; swap(el, html); const h = heed(live.m, live.tf); say($('#towerSub'), v ? `${live.m.name}, ${A.tfName(live.tf)} chart. ${h ? h.join(' ') : 'Seven rules from the lessons, checked at every closed candle.'}` : 'Seven rules from the lessons, checked at every closed candle.'); }
   let drawn = ''; function paintWeek() { const el = $('#weekBox'), W = Math.floor(el.clientWidth); if (!W) return; const v = live.view, html = v ? week(v, live.m, W, W > 520) || '<p class="empty">The week starts when its first candles are here.</p>' : `<p class="empty">${live.state === 'down' ? 'No candles from the price feed right now.' : 'Reading the candles.'}</p>`; if (html !== drawn) { drawn = html; el.innerHTML = html; const w = v && v.week && weekWords(v.week); say($('#weekSub'), w ? `${w[0]}. ${w[1]}` : 'Every day from its low to its high.'); } }
-  function paintClock() { const c = A.city(); say($('#clockWord'), c ? `Every rule runs on New York time. The hours below are ${c === 'this computer' ? 'the time of this computer' : c === 'UTC' ? 'UTC' : `${c} time`}.` : 'Every rule runs on New York time.'); put($('#clockList'), clock().map((x) => `<li${x.big ? ' class="big"' : ''}><span class="t">${esc(x.t)}</span><div><b>${esc(x.b)}</b><span>${esc(x.s)}</span></div>${x.big ? `<i class="run" style="--p:${x.part.toFixed(3)}"></i>` : ''}</li>`).join('')); }
+  function paintClock() { const c = A.city(); say($('#clockWord'), c ? `Every rule runs on New York time. The hours below are ${c === 'this device' ? 'the time of this device' : c === 'UTC' ? 'UTC' : `${c} time`}.` : 'Every rule runs on New York time.'); put($('#clockList'), clock().map((x) => `<li${x.big ? ' class="big"' : ''}><span class="t">${esc(x.t)}</span><div><b>${esc(x.b)}</b><span>${esc(x.s)}</span></div>${x.big ? `<i class="run" style="--p:${x.part.toFixed(3)}"></i>` : ''}</li>`).join('')); }
   /* the lesson that fits this hour, as a small book */
   function paintHour() {
     const B = window.BOOKS, el = $('#hourBook'); if (!B) { el.hidden = true; return; } const tc = E.timeContext(F.now(), { kind: 'index', settings: A.rules }), i = B.hour[tc.weekend ? 'weekend' : tc.session.id], b = B.lessons[i], tone = window.Shelf ? window.Shelf.colour(i) : 'var(--sun)'; el.href = `#library/${i}`;
-    put(el, `<span class="vol" style="--c:${tone}" aria-hidden="true"></span><span class="hour-t"><small>The lesson for this hour</small><b>${esc(b[2])}</b><span><u>Open the book</u>${b[3] ? `, ${b[3]} min of video` : ''}</span></span>`);
+    put(el, `<span class="vol" style="--c:${tone}" aria-hidden="true"><i>${esc(b[2])}</i></span><span class="hour-t"><b>${esc(b[2])}</b><span>${b[3] ? `${b[3]} min of video, in short points` : 'The lesson in short points'}</span><span><u>Open the book</u></span></span>`);
   }
-  function paintPilot() { const x = window.PilotPage && window.PilotPage.brief(); if (!x) return; A.swap($('#pilotSay'), x.say); A.swap($('#pilotAcc'), x.line); A.swap($('#pilotBox'), x.box); $('.f-pilot').classList.toggle('one', !x.box); }
+  function paintPilot() { const x = window.PilotPage && window.PilotPage.brief(); if (!x) return; A.swap($('#pilotSay'), x.say); A.swap($('#pilotAcc'), x.line); A.swap($('#pilotBox'), x.box); $('.f-pilot').classList.toggle('one', !x.box); window.PilotPage.wallOf($('#pilotWall'), false); }
   let pilotAt = 0; const soonPilot = () => { const t = performance.now(); if (!open || t - pilotAt < 1000) return; pilotAt = t; paintPilot(); };
   A.on('mind', (what) => { if (open) (what === 'price' ? soonPilot : paintPilot)(); }); A.on('quote', (id) => { if (open && window.Pilot && window.Pilot.ids().includes(id)) soonPilot(); }); A.on('bot', () => open && paintPilot());
   const ask = () => { if (open && window.Pilot && !document.hidden) window.Pilot.glance(); };
-  function paint() { if (!open) return; paintPilot(); paintHero(); paintRange(); paintCheck(); paintWeek(); paintRecord(); paintHour(); paintClock(); paintTape(); paintScene(); }
-  let later = 0; function light() { if (!open) return; const on = scene(), off = bright() ? watch : glass; off.stop(); back = null; paintScene(); on.start(); clearTimeout(later); later = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { if (open && !document.hidden) { if (bright()) return watch.warm(); const q = F.quotes.get(live.id); if (q && q.days && q.days.length > 5) { days(); glass.warm(); } } }), 5000); }
+  function paint() { if (!open) return; paintPilot(); paintHero(); paintRange(); paintCheck(); paintWeek(); paintHour(); paintClock(); paintTape(); }
+
 
   /* ============================================================ what the floor listens to */
-  A.on('open', () => { shown = drawn = ''; seen = null; cone = null; paint(); }); A.on('state', () => { if (!open) return; paintHero(); paintCheck(); paintClock(); if (!live.view) paintWeek(); }); let sceneAt = 0;
-  A.on('price', () => { if (!open || back) return; paintPrice(); const t = performance.now(); if (t - sceneAt > 900) { sceneAt = t; paintScene(); } });
+  A.on('open', () => { shown = drawn = ''; seen = null; cone = null; paint(); }); A.on('state', () => { if (!open) return; paintHero(); paintCheck(); paintClock(); if (!live.view) paintWeek(); });
+  A.on('price', () => { if (open && !back) paintPrice(); });
   A.on('week', () => { if (open) paintWeek(); });
-  A.on('view', (was) => { if (open && was && live.view) { const old = new Set(was.raids.map((r) => r.t + r.name)); if (live.view.raids.some((r) => r.w >= 2 && !old.has(r.t + r.name))) scene().flash(); } paint(); });
-  A.on('minute', () => { ask(); if (open) { paintHero(); paintCheck(); paintRange(); paintClock(); paintTape(); paintHour(); paintScene(); } }); A.on('account', (w) => { if (open && w !== 'price') { paintTape(); paintScene(); } }); A.on('settings', () => { shown = drawn = ''; paint(); });
-  A.on('quote', (id) => { if (!open) return; if (id === live.id && !back) paintPrice(); const t = performance.now(); if (t - sceneAt > 900) { sceneAt = t; paintScene(); } }); A.on('look', () => { if (!open) return; hint(); light(); paintHour(); }); A.on('night', () => { if (open) { paintRange(); paintRecord(); } });
-  A.on('trade', (e) => { if (!open) return; if (e.type === 'tp1' || e.type === 'tp2') scene().flash(); else if (e.type === 'stop' && (e.trade.pnl || 0) < 0) scene().flash('down'); });
+  A.on('view', (was) => { if (open && was && live.view) { const old = new Set(was.raids.map((r) => r.t + r.name)); if (live.view.raids.some((r) => r.w >= 2 && !old.has(r.t + r.name))) scene.flash(); } paint(); });
+  A.on('minute', () => { ask(); if (open) { paintHero(); paintCheck(); paintRange(); paintClock(); paintTape(); paintHour(); } }); A.on('account', (w) => { if (open && w !== 'price') paintTape(); }); A.on('settings', () => { shown = drawn = ''; paint(); });
+  A.on('quote', (id) => { if (open && id === live.id && !back) paintPrice(); }); A.on('look', () => { if (!open) return; back = null; paintHero(); paintHour(); }); A.on('night', () => { if (open) { paintRange(); } }); A.on('after', () => { if (open) paintTape(); });
+  A.on('trade', (e) => { if (!open) return; if (e.type === 'tp1' || e.type === 'tp2') scene.flash(); });
 
-  return { mount, verdict, check, swap, week, weekTips, heed, season, clock, roll, note, paint, dayMove, hour, show() { open = true; paint(); light(); ask(); }, hide() { open = false; back = null; watch.stop(); glass.stop(); C.hideTip(); }, inked() { if (!open) return; watch.size(); glass.refresh(); }, get watch() { return watch; }, get glass() { return glass; } };
+  return { mount, verdict, check, model: modelOf, swap, week, weekTips, heed, season, clock, roll, note, paint, dayMove, hour, show() { open = true; paint(); ask(); }, hide() { open = false; back = null; C.hideTip(); }, inked() { scene.redraw(); }, get scene() { return scene; } };
 })();
