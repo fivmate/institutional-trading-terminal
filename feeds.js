@@ -413,7 +413,8 @@
     let h = null; return (q) => { if (h) { if (!h.q) h.first = q.price; h.q = q; h.hi = Math.max(h.hi, q.price); h.lo = Math.min(h.lo, q.price); return; } fn(q); const n = (h = { q: null, first: 0, hi: -Infinity, lo: Infinity }); setTimeout(() => { h = null; if (n.q) fn({ ...n.q, first: n.first, hi: n.hi, lo: n.lo }); }, 160); };
   }
   /* ------------------------------------------------ the live line of Biquote. Measured on 22 December 2026 next to Binance futures, one of the fastest places there is:
-     gold and the Nasdaq arrive here at the same moment. With questions every 2.5 seconds they were 1 to 3 seconds late */
+     gold and the Nasdaq arrive here at the same moment. With questions every 2.5 seconds they were 1 to 3 seconds late.
+     Measured again on 26 December 2026 with the Bitcoin price of this line against Binance: 0.3 s behind, and the page adds nothing to that. Gold sent about 100 new prices a minute on 22 December */
   const wire = (() => {
     const ears = new Map(), at = new Map(), END = '\u001e', who = new Map(), lentAt = new Map(); let aid = null, aidFor = '', bad = 0, calm = 0, any = 0, born = 0, watch = 0, ws = null, up = false, tries = 0, sent = new Set(), heard = 0, beat = 0, soon = 0, rest = 0, late = 0;
     const send = (o) => { try { ws.send(JSON.stringify(o) + END); } catch (_) { /* it closes by itself */ } };
@@ -432,7 +433,7 @@
       s.onclose = () => { if (s === ws) { ws = null; up = false; again(); } }; clearInterval(beat);
       beat = setInterval(() => { if (ws && Date.now() - heard > 45e3) { const o = ws; ws = null; up = false; o.onclose = null; o.close(); again(); } else if (up) send({ type: 6 }); }, 12e3);
     }
-    function again() { if (ears.size) setTimeout(open, Math.min(60e3, 1000 * 2 ** tries++)); }
+    function again() { if (ears.size) setTimeout(open, Math.min(20e3, 1000 * 2 ** tries++)); }
     /* Around the New York open this line can need many seconds to connect. Until it speaks, the second source sends the prices, moved to the same level. Its prices never fill or close a demo trade */
     function help() {
       const t = now(), l = !ears.size || (up && t - any < 8000) || t - born < 1200 ? [] : [...ears.keys()].filter((c) => { const m = who.get(c); return m && TWIN[c] && gapOf(m) != null && root.ICTEngine.marketOpen(t, m.kind); }).sort();
@@ -485,14 +486,15 @@
     }
     async function pollTick() {
       if (dead || m.src === 'binance') return;
-      if (!wire.fresh(m.code) || (broker.on && m.tested)) try { const q = await tick(id); if (!dead && q.price > 0 && !(q.rest && now() - told < 10 * MIN)) { shut = !q.open; last = now(); halt = !!q.rest && open() && root.ICTEngine.marketOpen(last - 10 * MIN, m.kind); say(halt ? 'still' : 'live'); onTick && onTick(q); } } catch (_) { /* the watchdog reports it */ }
-      const quiet = shut || halt || !open();
-      if (!dead) setTimeout(pollTick, quiet ? (halt ? 15e3 : 45e3) : typeof document !== 'undefined' && document.hidden ? 8000 : 2500);
+      let hard = false; const began = Date.now();
+      if (!wire.fresh(m.code) || (broker.on && m.tested)) try { const q = await tick(id); if (!dead && q.price > 0 && !(q.rest && now() - told < 10 * MIN)) { shut = !q.open; last = now(); halt = !!q.rest && open() && root.ICTEngine.marketOpen(last - 10 * MIN, m.kind); say(halt ? 'still' : 'live'); onTick && onTick(q); } } catch (_) { hard = true; /* the watchdog reports it */ }
+      const quiet = shut || halt || !open(); if (Date.now() - began > 1200) hard = true; /* a slow or failed answer: the source has trouble, so it is asked less often */
+      if (!dead) setTimeout(pollTick, quiet ? (halt ? 15e3 : 45e3) : typeof document !== 'undefined' && document.hidden ? 8000 : hard ? 2500 : 1000);
     }
     const beat = setInterval(() => {
       const t = now(), age = t - last, quiet = m.src !== 'binance' && (shut || halt || !open());
-      /* the live stream can be blocked on some networks: then ask every 3 seconds instead */
-      const wait = m.src !== 'binance' ? Infinity : ws && ws.readyState === 1 ? 12e3 : 3e3;
+      /* the live stream can be blocked on some networks: then ask about every second instead (two small questions, 4 of the 6,000 points a minute that Binance gives) */
+      const wait = m.src !== 'binance' ? Infinity : ws && ws.readyState === 1 ? 12e3 : 0; /* this check runs once a second, and a question that is still on its way is not asked twice */
       if (t >= nextFill || age > wait) { nextFill = t + (quiet ? 120e3 : m.src === 'binance' ? 45e3 : 20e3); refill(); }
       if (Math.floor(t / ms) !== Math.floor((t - 1000) / ms) && !quiet) setTimeout(refill, 1700); /* a candle just closed */
       if (!quiet) { if (age > 60e3) say('down'); else if (age > 25e3) say('slow'); }
@@ -554,16 +556,17 @@
     /* the others come over the live line */
     const ties = new Map(), tie = () => { const l = followed.filter((m) => m.src !== 'binance'); for (const m of l) if (!ties.has(m.id)) ties.set(m.id, wire.on(m.code, gather((q) => { if (!(broker.on && m.tested)) put(m.id, q.price, true, q.aid); }), m)); for (const [id, off] of ties) if (!l.some((m) => m.id === id)) { off(); ties.delete(id); } }; tie();
     connect(); again = (fresh) => { tie(); fresh.forEach((m) => base(m)); if (fresh.some((m) => m.src === 'binance')) { clearTimeout(soon); soon = setTimeout(() => { const old = sock; connect(); if (old) old.close(); }, 400); } next(0); };
-    /* one question every two and a half seconds for those the live line does not send. With MetaTrader the tested ones are asked there, one after the other */
+    /* one question a second (about) for those the live line does not send, and every two and a half seconds while there is nothing to ask or the answer is slow. With MetaTrader the tested ones are asked there, one after the other */
     let k = 0, timer = 0, busy = false; const next = (ms) => { clearTimeout(timer); timer = setTimeout(round, ms); };
     const look = (id, x) => { const old = quotes.get(id) || {}; if (x.rest && now() - (old.at || 0) < 10 * MIN) return; /* the second source knows better */ const on = x.open && !x.rest; put(id, x.price, on, false, x.rest || 0); if (!on) quotes.get(id).at = quotes.get(id).at || 1; };
     async function round() {
-      if (busy) return next(400); busy = true; const t = now(), l = followed.filter((m) => m.src !== 'binance' && (root.ICTEngine.marketOpen(t, m.kind) || !(quotes.get(m.id) || {}).at)), mine = broker.on ? l.filter((m) => m.tested) : [], rest = l.filter((m) => !mine.includes(m) && !wire.fresh(m.code));
+      if (busy) return next(400); busy = true; const t = now(), l = followed.filter((m) => m.src !== 'binance' && (root.ICTEngine.marketOpen(t, m.kind) || !(quotes.get(m.id) || {}).at)), mine = broker.on ? l.filter((m) => m.tested) : [], rest = l.filter((m) => !mine.includes(m) && !wire.fresh(m.code)); let hard = !mine.length && !rest.length;
       try {
         if (mine.length) { const m = mine[k++ % mine.length], q = await tick(m.id); if (q.price > 0) look(m.id, q); }
         if (rest.length) { const r = await glance(rest.map((m) => m.id)); for (const m of rest) if (r[m.id] && r[m.id].price > 0) look(m.id, r[m.id]); }
-      } catch (_) { /* next round */ } finally { busy = false; }
-      next(typeof document !== 'undefined' && document.hidden ? 12e3 : !l.length ? 8000 : l.every((m) => (quotes.get(m.id) || {}).rest) ? 15e3 : 2500);
+      } catch (_) { hard = true; /* next round */ } finally { busy = false; }
+      if (now() - t > 1200) hard = true;
+      next(typeof document !== 'undefined' && document.hidden ? 12e3 : !l.length ? 8000 : l.every((m) => (quotes.get(m.id) || {}).rest) ? 15e3 : hard ? 2500 : 1200);
     }
     round();
   }
