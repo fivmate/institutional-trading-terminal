@@ -8,11 +8,11 @@ A study and demo terminal for the ideas of The Inner Circle Trader (ICT). It run
 
 ## What is inside
 
-- **Trading Floor and Execution Desk**: live prices with gold, the Nasdaq, the S&P 500 and the euro in front, a chart with 18 timeframes and a full screen mode, and the ICT levels with a checklist for every setup
+- **Trading Floor and Execution Desk**: live prices with gold, the Nasdaq, the S&P 500 and the euro in front, a chart with 18 timeframes and a full screen mode, and the ICT levels with a checklist for every setup. Every chart layer has its own colour: the colours of the lessons, plain ink, or your own
 - **Daily Playbook**: one line that says what to do today. Behind it are a day plan, a night plan, and a demo account that follows both by itself
 - **AI Pilot**: reads 35 markets every day and learns from every finished trade. "Why?" explains each one
 - **Research Library**: 622 lessons as books, with key takeaways and links to the original videos
-- **Trade Ledger**: a demo account with fees, a journal, a calendar with the result and the trades of every day, a look back at every month with its mistakes and one file to save, and five proofs to reach before real money
+- **Trade Ledger**: a demo account with fees, a journal that writes a page for every finished trade (why it was made, how it went, what to take from it), and you can edit every part of it, a calendar with the result and the trades of every day, a look back at every month with its mistakes and one file to save, and five proofs to reach before real money
 - **Newswire**: the results of the big news: the official numbers, and what each of your favourite markets did in the next four hours
 - **Notifications**: big news, the steps of your plan and the trades of the AI Pilot, on the computer and as a push message on your phone. You choose what comes, and when
 - **Two quiet looks, each for day and night**: Filament shows the last hours as one thin wire, Halo is a disc in front of a light, where one turn is one day. You can turn both back in time

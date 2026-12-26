@@ -28,7 +28,7 @@
   function create({ trades: K = 'ict_apex_trades', balance: B = 'ict_apex_balance', rules: KR = 'ict_v5_rules', day: KD = 'ict_v5_day', now = () => Date.now(), memory = null, cap = 3000, tabs = false, step = null, behind = null } = {}) {
     let list = [], balance = START, rules = { ...RULES }, day = null, rev = null, kept = 0, full = false;
     const far = new Set();   // open trades of the old version that never had a price of their own market
-    const ears = { change: [], event: [], full: [], fresh: [] }, tell = (k, x) => ears[k].forEach((f) => f(x));
+    const ears = { change: [], event: [], full: [], fresh: [], page: [] }, tell = (k, x) => ears[k].forEach((f) => f(x));
     const active = (t) => Desk.isOpen(t) || t.status === 'WAITING';
 
     /* two open tabs share one account, and the news from the other tab can come late. Every save leaves a mark: is it not ours,
@@ -62,10 +62,10 @@
        If even that is not enough, neither the trades nor the balance are written, so the two always fit together, and the page says so */
     const spare = () => { try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (/^itt_/.test(k)) localStorage.removeItem(k); } } catch (_) { /* blocked */ } }, blocked = () => { try { return !localStorage.length; } catch (_) { return true; } };
     const keep = (k, v) => write(k, v) || (!blocked() && (spare(), write(k, v)));
-    function save() {
+    function save(quiet) {
       const thin = (n) => { for (let i = n; i < list.length; i++) if (list[i].why) delete list[i].why; }; thin(1000); let ok = keep(K, list.slice(0, cap)); if (!ok && !blocked()) { thin(60); ok = write(K, list.slice(0, cap)); }
       if (ok) { try { localStorage.setItem(B, balance.toFixed(2)); } catch (_) { spare(); try { localStorage.setItem(B, balance.toFixed(2)); } catch (__) { /* it is as long as the old one, so this cannot really happen */ } } mark(); }
-      const was = full; full = !ok && !blocked(); if (full && !was) tell('full'); tell('change');
+      const was = full; full = !ok && !blocked(); if (full && !was) tell('full'); if (!quiet) tell('change');
     }
     /* the balance moves only by money that was really won, lost or paid */
     function settle(t) { const d = (t.realizedPnl || 0) - (t.booked || 0); if (d) { balance += d; t.booked = t.realizedPnl; } }
@@ -206,10 +206,20 @@
       if (x.n) paid(Infinity);
       x.winRate = x.n ? x.wins / x.n : 0; x.avgR = x.n ? x.sumR / x.n : 0; x.pf = x.gl ? x.gp / x.gl : x.gp ? Infinity : 0; return x;
     }
-    /* the journal: how it felt, what made you nervous, what you learned. It is kept with the trade itself */
+    /* the journal. Every finished trade of yours has a page that the terminal writes from the facts. What you write yourself is kept with the trade and stands in its place:
+       the feeling (f, or 'none' when you took the terminal's word away), how it went (n), what you learned (l), and the logic of the trade in your own words, line by line (w).
+       Everything the form lets you write is kept: nothing is cut after it was saved */
     function journal(id, j) {
-      sync(); const t = list.find((x) => x.id === id); if (!t || active(t) || t.status === 'CANCELLED') return false; const s = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400), x = { f: FEELS[j.f] ? j.f : '', n: s(j.n), l: s(j.l), at: now() };
-      if (x.f || x.n || x.l) t.j = x; else delete t.j; save(); return true;
+      sync(); const t = list.find((x) => x.id === id); if (!t || active(t) || t.status === 'CANCELLED') return false; const s = (v, most = 2000) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, most), w = String(j.w || '').slice(0, 9000).split(/\r?\n/).map((y) => s(y, 9000)).filter(Boolean).join('\n'), x = { f: FEELS[j.f] || j.f === 'none' ? j.f : '', n: s(j.n), l: s(j.l), ...(w ? { w } : {}), at: now() };
+      if (x.f || x.n || x.l || x.w) { t.j = x; t.jr = 1; } else delete t.j; save(); return true;
+    }
+    /* two small things the journal keeps with a finished trade: that its page was read (jr), and how the price went on the way and afterwards
+       (jw: best point, worst point, best and worst afterwards in steps of the risk, candles afterwards, minutes of one candle) */
+    function paged(id, o = {}) {
+      sync(); const t = list.find((x) => x.id === id); if (!t || active(t) || t.status === 'CANCELLED') return false; let changed = false;
+      if (o.read && !t.jr) { t.jr = 1; changed = true; }
+      if (Array.isArray(o.way) && o.way.length === 6 && o.way.every(Number.isFinite)) { const w = o.way.map((v, i) => (i < 4 ? Math.max(-99, Math.min(99, +v.toFixed(2))) : Math.max(0, Math.round(v)))); if (JSON.stringify(w) !== JSON.stringify(t.jw || null)) { t.jw = w; changed = true; } }
+      if (changed) { save(true); tell('page'); } return changed;
     }
 
     /* proof before real money: all five must be true, and even then nothing is promised */
@@ -246,17 +256,17 @@
     }
     const setBalance = (v) => { if (!(v >= 10 && v <= 1e7)) return false; sync(); const b = +(+v).toFixed(2); if (list.length && b !== balance) write(KF, [...flows(), [now(), +(b - balance).toFixed(2)]].slice(-300)); balance = b; day = null; today(); save(); return true; };
     const setRules = (r) => { rules = { ...rules, ...r }; rules.maxRisk = 2; rules.risk = Math.min(rules.maxRisk, Math.max(0.1, +rules.risk || 1)); write(KR, rules); tell('change'); };
-    function csv() {
+    function csv(page = null) {
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`, iso = (t) => (t ? new Date(t).toISOString() : ''), num = (v) => (Number.isFinite(v) ? v : '');
-      const rows = [['Opened (UTC)', 'Closed (UTC)', 'Market', 'Timeframe', 'Side', 'By', 'Model', 'Entry', 'Stop at start', 'Target 1', 'Target 2', 'Exit', 'Lots', 'Dollars per 1.00 of price', 'Risk $', 'Result $', 'Result R', 'Status', 'Session', 'Rules kept', 'Why', 'Felt', 'Nervous about', 'Learned'].map(q).join(',')];
-      for (const t of list) rows.push([q(iso(t.openedAt)), q(iso(t.closedAt)), q(idOf(t)), q(t.tf), q(t.side === 'BULL' ? 'Buy' : 'Sell'), q(whoOf(t)), q(t.model), num(t.entry), num(t.initSL ?? t.sl), num(t.initTP ?? t.tp), num(t.tp2), num(t.exitPrice), num(t.lots ?? NaN), num(t.qty), num(riskOf(t)), num(+(t.pnl || 0).toFixed(2)), num(+rOf(t).toFixed(2)), q(t.status.replace('−', '-')), q(t.session), q(t.followed === false ? 'No' : 'Yes'), q(t.note), ...['f', 'n', 'l'].map((k) => q(t.j ? (k === 'f' ? FEELS[t.j.f] : t.j[k]) : ''))].join(','));
+      const rows = [['Opened (UTC)', 'Closed (UTC)', 'Market', 'Timeframe', 'Side', 'By', 'Model', 'Entry', 'Stop at start', 'Target 1', 'Target 2', 'Exit', 'Lots', 'Dollars per 1.00 of price', 'Risk $', 'Result $', 'Result R', 'Status', 'Session', 'Rules kept', 'Why', 'Felt', 'How it went', 'Learned', 'Logic', 'Your own words'].map(q).join(',')];
+      for (const t of list) { const p = (page && page(t)) || (t.j ? { f: FEELS[t.j.f], n: t.j.n, l: t.j.l, w: t.j.w } : {}); rows.push([q(iso(t.openedAt)), q(iso(t.closedAt)), q(idOf(t)), q(t.tf), q(t.side === 'BULL' ? 'Buy' : 'Sell'), q(whoOf(t)), q(t.model), num(t.entry), num(t.initSL ?? t.sl), num(t.initTP ?? t.tp), num(t.tp2), num(t.exitPrice), num(t.lots ?? NaN), num(t.qty), num(riskOf(t)), num(+(t.pnl || 0).toFixed(2)), num(+rOf(t).toFixed(2)), q(t.status.replace('−', '-')), q(t.session), q(t.followed === false ? 'No' : 'Yes'), q(t.note), ...['f', 'n', 'l', 'w', 'own'].map((k) => q(String(p[k] || '').replace(/\s*\r?\n\s*/g, ' ')))].join(',')); }
       return '\ufeff' + rows.join('\r\n');
     }
 
     load();
     return {
       START, on: (k, f) => ears[k].push(f), load, save, get list() { return list; }, get balance() { return balance; }, get rules() { return rules; }, active, equity, floating, today, limits, size, place, tick, peek, bars, watch, close, protect, autopilot,
-      done, stats, readiness, broken, repair, reset, undoReset, canUndoReset: () => !!read('ict_v5_before_reset', null), setBalance, setRules, csv, journal, rOf, riskOf, idOf, usd,
+      done, stats, readiness, broken, repair, reset, undoReset, canUndoReset: () => !!read('ict_v5_before_reset', null), setBalance, setRules, csv, journal, paged, rOf, riskOf, idOf, usd,
       copy: () => ({ [K]: JSON.stringify(list), [B]: balance.toFixed(2) }) /* for the backup file: what is here, also when the browser could not save it */
     };
   }

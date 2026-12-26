@@ -149,7 +149,7 @@ window.Shelf = (function () {
   }
 
   /* ============================================================ the takeaways come as their own file, the first time the Library opens */
-  let coming = null; const takeaways = () => coming || (coming = new Promise((ok) => { if (window.TAKEAWAYS) return ok(window.TAKEAWAYS); const s = document.createElement('script'); s.src = 'takeaways.js?v=02951720'; s.onload = () => ok(window.TAKEAWAYS || null); s.onerror = () => { coming = null; s.remove(); ok(null); }; document.head.append(s); }));
+  let coming = null; const takeaways = () => coming || (coming = new Promise((ok) => { if (window.TAKEAWAYS) return ok(window.TAKEAWAYS); const s = document.createElement('script'); s.src = 'takeaways.js?v=bff39276'; s.onload = () => ok(window.TAKEAWAYS || null); s.onerror = () => { coming = null; s.remove(); ok(null); }; document.head.append(s); }));
 
   /* ============================================================ the opened book */
   let dlg = null, now = -1, before = null, hooks = { order: () => [], word() {}, go() {}, leave() {} }; const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z"/></svg>', out = 'target="_blank" rel="noopener"';

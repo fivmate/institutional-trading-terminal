@@ -82,7 +82,7 @@ window.App = (function () {
     if (!m || !m.code) return [many(qty), '']; /* a market this version does not know */ const v = F.worthOf(m), l = lotOf(m); if (!v) return lots != null ? [`${nf(2).format(lots)} lots`, ''] : null; const u = qty / v; if (!l) return [`${many(u)} ${m.group === 'share' ? 'shares' : m.short}`, ''];
     return [`${nf(2).format(lots ?? u / l.n)} lots`, l.unit === 'point' ? `${usd(qty)} a point` : `${many(u)} ${many(u) === '1' ? l.unit.replace(/s$/, '') : l.unit}`];
   }
-  account.on('change', (why) => emit('account', why)); account.on('event', (e) => emit('trade', e)); account.on('full', () => emit('full')); account.on('fresh', () => { if (lead) { soil(); sweep(); } });
+  account.on('change', (why) => emit('account', why)); account.on('event', (e) => emit('trade', e)); account.on('full', () => emit('full')); account.on('page', () => emit('journal')); account.on('fresh', () => { if (lead) { soil(); sweep(); } });
 
   /* only one open tab may act on the trades; the others follow along */
   let lead = false;
