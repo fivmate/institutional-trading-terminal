@@ -45,7 +45,7 @@ window.App = (function () {
 
   /* ============================================================ settings (old saved choices are kept) */
   const SET0 = { timezone: 'America/New_York', timeFormat: '24h', dateFormat: 'MMM DD', showSeconds: false, showGrid: true, showName: false, showCrosshair: true, showPriceLine: true, showClosedTrades: true, showTradePnl: true, allZones: false };
-  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = (() => { const r = read('ict_v5_engine', null), o = { ...E.DEFAULTS, ...(r || {}) }; if (r && !r.v8) { o.stopSteps = E.DEFAULTS.stopSteps; o.needTarget = E.DEFAULTS.needTarget; } o.v8 = 1; return o; })(), look = { theme: '', candles: 'theme', shape: 'full', custom: null, ...read('ict_v5_look', {}) };
+  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = (() => { const r = { ...E.DEFAULTS, ...read('ict_v5_engine', {}) }; if (r.v8) { r.stopSteps = true; delete r.v8; } return r; })() /* version 6 had switched the closer stop off by itself */, look = { theme: '', candles: 'theme', shape: 'full', custom: null, ...read('ict_v5_look', {}) };
   if (N.prefs().shieldEnabled === false) rules.newsGuard = false;
   /* TFS: the five the Autopilot may follow. ALL: every timeframe there is. lay.tfs: the ones you keep in the bar */
   const ALL = Object.keys(F.TF), TFS = ['1m', '5m', '15m', '1h', '4h'], BAR = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'], WORD = { '1d': 'Day', '1w': 'Week', '1M': 'Month' }, tfName = (tf) => WORD[tf] || tf, lay = { symbol: null, tf: '5m', rightWidth: 312, rightCollapsed: false, bottomHeight: 210, bottomCollapsed: false, rightTab: 'setup', bottomTab: 'signals', ...read('ict_v3_layout', {}) };
@@ -122,7 +122,7 @@ window.App = (function () {
   /* thin: too few finished candles for the engine, so only the chart is shown. quiet: day, week and month charts have zones and levels but no signals */
   const live = { key: 0, id: '', tf: '', m: F.market(lay.symbol), ms: 3e5, bars: [], m15: [], eng: null, view: null, list: [], saved: null, price: 0, at: 0, fast: 0, open: true, state: 'load', ctxAt: 0, done: 0, busy: false, again: false, stream: null, pilot: '', thin: false, quiet: false, past: [], seam: 0, end: '', digging: null, failed: 0 };
   const events = (id = live.id) => N.forMarket(id);
-  const context = (t = F.now(), m = live.m) => E.timeContext(t, { kind: m.kind, settings: rules, events: N.forMarket(m.id), gap: m.id === live.id && live.eng ? live.eng.openGap : null });
+  const context = (t = F.now(), m = live.m) => E.timeContext(t, { kind: m.kind, settings: rules, events: N.forMarket(m.id) });
   /* is it really traded now? The clock says when it should be, the source says whether prices come. rest: what the source said about a market that is not on the board */
   const trades = (id, rest = 0) => { const m = F.market(id), t = F.now(); if (!m || !E.marketOpen(t, m.kind)) return false; if (m.kind === 'crypto' || !E.marketOpen(t - 10 * MIN, m.kind)) return true; const q = F.quotes.get(id); return !(rest || (q && q.rest) || (id === live.id && live.state === 'still')); };
   const state = (s) => { if (live.state !== s) { live.state = s; emit('state', s); } };

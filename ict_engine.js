@@ -71,7 +71,7 @@
   const SILVER4 = { from: 900, to: 960 };
 
   const DEFAULTS = {
-    openWait: true,      // index futures with a small opening gap: stand aside 09:30-10:00
+    openWait: true,      // stand aside 09:30-10:00
     killzoneOnly: true,  // signals only inside killzones
     lunchBlock: true,    // stand aside 11:30-13:30 and 05:00-07:00
     nfpRule: true,       // jobs report: none on its day and the day before, two days before it only until 11:00
@@ -85,7 +85,7 @@
     needTarget: true,    // no signal without a named price to aim at: an old high or low, an open gap
     maxFee: 0.25,        // most that spread and fees may eat, as a share of the risk
     partial: 'model12',  // 'model12' = 80% at the first target, '2016' = 25%
-    stopSteps: false     // the stop stays until the first part is taken. true = the older 25/50/75 rule of 2017
+    stopSteps: true      // the 25/50/75 rule of 2017: trim the stop as the trade works. false = the stop stays until the first part is taken
   };
   const MAJOR = new Set(['NFP', 'CPI', 'PPI']);
 
@@ -132,8 +132,7 @@
     return hit;
   }
 
-  /* gap: size of the opening gap as a share of the price. Index futures with a gap of 0.2% or more have their best half hour right after the open */
-  function timeContext(ms, { kind = 'crypto', settings = DEFAULTS, events = null, gap = null } = {}) {
+  function timeContext(ms, { kind = 'crypto', settings = DEFAULTS, events = null } = {}) {
     const p = ny(ms), m = p.mins;
     const session = SESSIONS.find((x) => m >= x.from && m < x.to);
     const macro = MACROS.find((x) => m >= x.from && m < x.to) || null;
@@ -153,7 +152,7 @@
     else if (weekend) block = { id: 'weekend', text: 'Weekend: no killzones, thin trading' };
     else if (settings.lunchBlock && session.id === 'lunch') block = { id: 'lunch', text: (events || []).some((e) => e.code === 'EARLY' && nyDay(e.ts) === p.day) ? 'New York lunch, then US markets close early at 13:00' : 'New York lunch: stand aside until 13:30' };
     else if (settings.lunchBlock && session.id === 'ldnlunch') block = { id: 'ldnlunch', text: 'London lunch: stand aside until 07:00' };
-    else if (settings.openWait && kind === 'index' && m >= 570 && m < 600 && !(gap >= 0.002)) block = { id: 'open', text: `First 30 minutes${gap == null ? '' : ' with a small opening gap'}: watch until 10:00` };
+    else if (settings.openWait && m >= 570 && m < 600) block = { id: 'open', text: 'First 30 minutes: watch until 10:00' };
     else if (m >= 950 && m < 960) block = { id: 'close', text: 'From 15:50 nothing new' };
     else if (late) block = { id: 'late', text: m < 690 ? 'Currencies: nothing new after 10:00 without a big 10:00 number' : 'Currencies: nothing new after noon' };
     else if (settings.killzoneOnly && session.kind !== 'prime') block = { id: 'quiet', text: session.id === 'asia' ? 'Asian range: mark the high and low, do not chase' : 'Outside the killzones: wait' };
@@ -426,29 +425,7 @@
     };
   }
 
-  /* The side of the day chart, the way the lessons read it. A gap of the day chart that is touched and keeps its middle speaks for its own side,
-     a candle body beyond the middle speaks for the other side. The last three of these answers decide. Are they even, the last small high or low
-     (three candles) that a daily close went through decides. Only finished days count. */
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], AGED = /^Old |^\d+[- ]day | of \w+day$/;
-  function dayTrack(bars, ms, label) {
-    const n = bars.length, dir = new Int8Array(n), say = []; let up = [], dn = [], sh = null, sl = null, st = 0;
-    for (let i = 0; i < n; i++) {
-      const b = bars[i], lo = Math.min(b.open, b.close), hi = Math.max(b.open, b.close);
-      const t = []; for (const g of up) if (b.low < g.t) { if (lo < g.m) { g.x = true; t.push(-1); } else t.push(1); }
-      for (const g of dn) if (b.high > g.b) { if (hi > g.m) { g.x = true; t.push(1); } else t.push(-1); }
-      say.push(...t.sort((x, y) => (x - y) * (b.close - b.open)));
-      up = up.filter((g) => !g.x && i - g.i < 60); dn = dn.filter((g) => !g.x && i - g.i < 60);
-      if (i > 1) {
-        const a = bars[i - 2], j = bars[i - 1];
-        if (b.low > a.high) up.push({ i, t: b.low, m: (b.low + a.high) / 2 }); if (b.high < a.low) dn.push({ i, b: b.high, m: (a.low + b.high) / 2 });
-        if (sh != null && b.close > sh) st = 1; if (sl != null && b.close < sl) st = -1;
-        if (j.high >= a.high && j.high > b.high) sh = j.high; if (j.low <= a.low && j.low < b.low) sl = j.low;
-      }
-      dir[i] = Math.sign(say.slice(-3).reduce((v, q) => v + q, 0)) || st;
-    }
-    let cur = 0;
-    return { label, at(t) { if (cur >= n || (cur && bars[cur].time + ms > t)) cur = 0; while (cur + 1 < n && bars[cur + 1].time + ms <= t) cur++; return !n || bars[cur].time + ms > t || cur < 12 ? { dir: 0, pts: 0, ready: false } : { dir: dir[cur], pts: dir[cur], ready: true }; } };
-  }
 
   /* ================================================================== 5. The streaming engine */
 
@@ -468,7 +445,7 @@
     function refresh(x) {
       Object.assign(cfg, x);
       if (x.htf) htf = x.htf.bars && x.htf.bars.length ? biasTrack(x.htf.bars, x.htf.ms, x.htf.label) : null;
-      if (x.daily) dly = x.daily.bars && x.daily.bars.length > 14 ? dayTrack(x.daily.bars, DAY, 'Daily') : null;
+      if (x.daily) dly = x.daily.bars && x.daily.bars.length > 14 ? biasTrack(x.daily.bars, DAY, 'Daily') : null;
       if (x.corr) { corr = null; if (x.corr.bars && x.corr.bars.length > 20) { corr = new Map(); x.corr.bars.forEach((b) => corr.set(b.time, b)); } }
     }
     refresh(cfg);
@@ -539,7 +516,6 @@
       for (const f of S.fvgs) {
         if (f.st !== 'open') continue;
         if (l[i] < f.top) { if (!f.in) { f.in = true; f.touch++; } f.deep = Math.max(f.deep, Math.min(1, (f.top - l[i]) / (f.top - f.bot))); } else f.in = false;
-        if (c[i] < (f.top + f.bot) / 2) f.weak = true; /* a body beyond the middle: the gap is no longer an entry */
         if (c[i] < f.bot) { f.st = 'inv'; f.end = b.time; f.endI = i; (S.inverted = S.inverted || []).push(f); }
       }
       kill(S.ifvgs, c[i], b.time); for (const q of S.obs) if (q.st === 'open' && c[i] < q.mt) { q.st = 'dead'; q.end = b.time; } /* an order block ends at the first close beyond its middle */ kill(S.brks, c[i], b.time); kill(S.rejs, c[i], b.time); kill(S.susp, c[i], b.time); kill(S.bprs, c[i], b.time);
@@ -623,7 +599,7 @@
 
     /* balanced price range and inversion gaps need both sides, so they are made after both have updated */
     function crossSides(S, O, i) {
-      for (const q of O.ifvgs) if (q.st === 'dead' && q.f && !q.back) { q.back = true; if (S.fvgs.includes(q.f)) Object.assign(q.f, { st: 'open', deep: 0, weak: false, in: false, end: null, again: true }); } /* closed back through: the gap has its first side again */
+      for (const q of O.ifvgs) if (q.st === 'dead' && q.f && !q.back) { q.back = true; if (S.fvgs.includes(q.f)) Object.assign(q.f, { st: 'open', deep: 0, in: false, end: null, again: true }); } /* closed back through: the gap has its first side again */
       if (O.inverted) for (const f of O.inverted) { S.ifvgs.push({ t: f.t, i, top: -f.bot, bot: -f.top, st: 'open', deep: 0, inv: C[i].time, f }); if (S.ifvgs.length > 12) S.ifvgs.shift(); }
       if (S.born) for (const f of O.fvgs) {
         if (i - f.i > 20) continue;
@@ -664,7 +640,7 @@
 
       /* six rules must hold: together 78 points. Price and the helpers only add to that */
       const biasOk = bias.dir === s;
-      say('bias', 'The day chart gives the side', biasOk ? true : bias.dir === 0 ? null : false, bias.text, biasOk ? add(18) : 0);
+      say('bias', `Bigger picture (${!cfg.htf ? 'HTF + daily' : cfg.htf.ms === DAY ? 'daily' : `${cfg.htf.label} + daily`})`, biasOk ? true : bias.dir === 0 ? null : false, bias.text, biasOk ? add(18) : 0);
 
       const raidOk = !!r && r.w >= 3;
       say('raid', buy ? 'Lows were swept' : 'Highs were swept', raidOk, r ? `${r.name}${raidOk ? '' : ': too small, a named old level is needed'}` : 'Not yet', r ? add(raidOk ? 18 : 6) : 0);
@@ -673,9 +649,9 @@
       const inLeg = (f) => r && r.mss && f.i - 1 > r.x && f.i - 1 <= r.mss.i, sh = !!(r && r.mss && S.fvgs.some(inLeg));
       say('shift', 'Price shifted back', sh ? true : r && r.cisd && !r.mss ? null : false, sh ? (r.mss.big ? 'Structure shift with a gap, strong candle' : 'Structure shift with a gap') : r && r.mss ? 'Broken, but the move left no gap' : r && r.cisd ? 'Change in delivery (CISD), waiting for the shift' : 'Waiting for a shift', sh ? add(16) : r && (r.mss || r.cisd) ? add(6) : 0);
 
-      /* entry zone: a gap of the other side that the move closed through, else the first gap of the move. Wicks may go in, a body beyond the middle may not */
+      /* entry zone: a gap of the other side that the move closed through, else the first gap of the move. It holds until a candle closes through it */
       let z = null, uni = null, turned = null;
-      if (sh) for (const f of S.fvgs) if (inLeg(f) && f.st === 'open' && !f.weak && f.top < px) { z = f; break; }
+      if (sh) for (const f of S.fvgs) if (inLeg(f) && f.st === 'open' && f.top < px) { z = f; break; }
       if (sh) for (const q of S.ifvgs) if (q.st === 'open' && q.i > r.x && q.i <= r.mss.i + 1 && q.f && q.f.i <= r.x + 1 && q.top < px) { turned = q; break; }
       if (z && !turned) for (const q of S.brks) if (q.st === 'open' && Math.min(q.top, z.top) > Math.max(q.bot, z.bot)) uni = { top: Math.min(q.top, z.top), bot: Math.max(q.bot, z.bot), t: z.t };
       if (uni && uni.top >= px) uni = null; /* price is already inside it: then the gap alone counts */
@@ -698,7 +674,7 @@
         stop = Math.min(r.ext - a * 0.05, entry - floor); risk = entry - stop; costR = (cost * Math.abs(entry)) / risk;
         /* the road: named prices ahead. Old highs, open gaps of the other side, the middle of the opening gap and of the week gap */
         const T = []; for (const q of O.pools) if (q.st === 'live') T.push({ p: -q.p, name: q.name, w: q.w });
-        for (const f of O.fvgs) if (f.st === 'open' && !f.weak && i - f.i <= 300) { const p = -f.top; T.push({ p, name: 'Open gap', w: 2 }); if (p > Math.max(entry, px) && p < entry + risk) wall = true; }
+        for (const f of O.fvgs) if (f.st === 'open' && i - f.i <= 300) { const p = -f.top; T.push({ p, name: 'Open gap', w: 2 }); if (p > Math.max(entry, px) && p < entry + risk) wall = true; }
         if (L && L.org && L.org.fill < 0.5) T.push({ p: s * L.org.ce, name: 'Middle of the opening gap', w: 3 }); if (L) for (const g of L.nwogs.slice(-2)) T.push({ p: s * g.ce, name: 'Middle of the week gap', w: 3 });
         T.sort((q, v) => q.p - v.p); aim = T.find((q) => q.w >= 2 && q.p > px && q.p >= entry + 2 * risk && q.p <= entry + 8 * risk) || null; S.draw = aim;
         tp2 = aim ? aim.p : entry + 3 * risk; const near = T.find((q) => q.p > px && q.p >= entry + risk && q.p <= tp2 - 0.4 * risk); tp1 = near ? near.p : aim && tp2 < entry + 2.4 * risk ? tp2 : entry + 2 * risk;
@@ -734,7 +710,7 @@
       const costOk = costR <= set.maxFee, sizeOk = risk == null || risk <= a * 6, halfOk = !set.priceHalf || cheap, aimOk = !set.needTarget || !!aim, gone = tp1 != null && px >= tp1;
       const ready = !!(biasOk && raidOk && sh && zone && timeOk && !isChop && !both && costOk && sizeOk && halfOk && aimOk && !gone && !r.used && score >= set.minScore);
       let why = null;
-      if (!ready) why = tc.block ? tc.block.text : bias.dir === 0 ? 'The day chart has no clear side' : !biasOk ? 'Against the day chart' : !raidOk ? (buy ? 'Waiting for a sweep of lows' : 'Waiting for a sweep of highs') : !sh ? (r.mss ? 'Broken without a gap: no real shift' : 'Swept. Waiting for a shift with a gap') : !zone ? (S.fvgs.some((f) => inLeg(f) && f.st === 'open' && !f.weak) ? 'Shifted. Waiting for price to leave the gap' : 'Shifted, but the gap of the move is used up') : both ? 'Both sides can be argued: no trade' : isChop ? 'Seek and destroy: both sides are being raided' : !clean ? 'No old high or low in reach to aim at' : !costOk ? `Fees would eat ${Math.round(costR * 100)}% of the risk` : !sizeOk ? 'Stop would be too wide' : !halfOk ? `Price is in the ${buy ? 'expensive' : 'cheap'} half of the move` : !aimOk ? 'No old high or low in reach to aim at' : gone ? 'Price is already at the first target: too late' : r.used ? 'This sweep was already used' : 'Not enough points yet';
+      if (!ready) why = tc.block ? tc.block.text : bias.dir === 0 ? 'No clear bigger direction' : !biasOk ? 'Against the bigger direction' : !raidOk ? (buy ? 'Waiting for a sweep of lows' : 'Waiting for a sweep of highs') : !sh ? (r.mss ? 'Broken without a gap: no real shift' : 'Swept. Waiting for a shift with a gap') : !zone ? (S.fvgs.some((f) => inLeg(f) && f.st === 'open') ? 'Shifted. Waiting for price to leave the gap' : 'Shifted, but the gap of the move is used up') : both ? 'Both sides can be argued: no trade' : isChop ? 'Seek and destroy: both sides are being raided' : !clean ? 'No old high or low in reach to aim at' : !costOk ? `Fees would eat ${Math.round(costR * 100)}% of the risk` : !sizeOk ? 'Stop would be too wide' : !halfOk ? `Price is in the ${buy ? 'expensive' : 'cheap'} half of the move` : !aimOk ? 'No old high or low in reach to aim at' : gone ? 'Price is already at the first target: too late' : r.used ? 'This sweep was already used' : 'Not enough points yet';
       let model = 'Sweep + shift';
       if (uni) model = 'Unicorn'; else if (fp) model = 'First presented gap'; else if (tc.silver) model = 'Silver Bullet'; else if (turned) model = 'Turned gap'; else if (r && day0 && ((kind === 'index' || kind === 'stock') ? M >= 570 && M < 660 && day0.o930 && r.ext < s * day0.o930.p && C[r.x].time >= day0.o930.t : M >= 0 && M < 420 && day0.midnight && r.ext < s * day0.midnight.p && C[r.x].time >= day0.midnight.t)) model = 'Judas swing';
       return { s, side: buy ? 'BULL' : 'BEAR', score, need: set.minScore, held, parts, ready, why, model, entry, stop, risk, tp1, tp2, costR, notes, smt: sm, chop: isChop, both, zone, raid: r, draw: S.draw, road };
@@ -750,12 +726,11 @@
       update(P, i, now); update(N, i, now);
       if (i < 4) return null;
       crossSides(P, N, i); crossSides(N, P, i); P.opp = N.fvgs; N.opp = P.fvgs;
-      const gapNow = L && L.org ? (L.org.top - L.org.bottom) / L.org.ce : null;
-      tc = timeContext(now, { kind, settings: set, events: cfg.events, gap: gapNow });
+      tc = timeContext(now, { kind, settings: set, events: cfg.events });
       const x = htf ? htf.at(now) : { dir: 0, ready: false }, y = dly ? dly.at(now) : { dir: 0, ready: false };
-      const dir = y.ready ? y.dir : x.dir; /* the hour chart only speaks while the day chart is not there yet */
+      const dir = x.dir && y.dir && x.dir !== y.dir ? 0 : x.dir; /* the bigger chart shows the side, the day chart must not say the opposite */
       const word = (q) => (!q.ready ? 'loading' : q.dir > 0 ? 'up' : q.dir < 0 ? 'down' : 'sideways');
-      bias = { dir, htf: x, daily: y, text: `Day chart ${word(y)}${cfg.htf && cfg.htf.ms === DAY && y.ready ? '' : `, ${cfg.htf ? cfg.htf.label : 'HTF'} ${word(x)}`}` };
+      bias = { dir, htf: x, daily: y, text: cfg.htf && cfg.htf.ms === DAY ? `Daily ${word(x)}` : `${cfg.htf ? cfg.htf.label : 'HTF'} ${word(x)}, daily ${word(y)}` };
 
       let event = null;
       if (active) event = follow(b, now);
@@ -824,7 +799,7 @@
       };
     }
 
-    return { push, view, refresh, signals, get bars() { return C; }, get openGap() { return L && L.org ? (L.org.top - L.org.bottom) / L.org.ce : null; }, get active() { return active; }, stats: () => record(signals), config: cfg, settings: set, sides: { P, N } };
+    return { push, view, refresh, signals, get bars() { return C; }, get active() { return active; }, stats: () => record(signals), config: cfg, settings: set, sides: { P, N } };
   }
 
   /* Moves one signal forward by one closed candle. The engine and the saved history both use this. */
@@ -932,7 +907,7 @@
   root.ICTEngine = {
     MIN, HOUR, DAY, ny, nyDay, nyMins, nyAt, nyOffset, hm, getNYTimeParts, stripTimestamps,
     SESSIONS, MACROS, SILVER, DEFAULTS, timeContext, newsGuard, marketOpen, season,
-    makeFeed, levelsAt, tradeDay, weekProfile, weekShape, firstPresented, project, biasTrack, dayTrack, create, track, record, Desk
+    makeFeed, levelsAt, tradeDay, weekProfile, weekShape, firstPresented, project, biasTrack, create, track, record, Desk
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ICTEngine;
 })(typeof window !== 'undefined' ? window : globalThis);
