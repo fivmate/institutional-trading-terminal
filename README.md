@@ -32,7 +32,7 @@ Tests on past prices, all costs counted. They are no promise for the future.
 | Day plan and night plan together, 2006 to 2026 | 10.4% | 20.4% | More than 4 of 10 months lost, and 5 of 21 years |
 | ICT plan on the Nasdaq, 2011 to 2025 | 5.0% | 14% | One trade a day at the most, half a percent of risk each. 40% won. 2026 is a weak year: 49 trades, −0.12R each |
 | All three plans together, 2011 to 2025 | 16.2% | 17.7% | Lost in 3 of 15 years. 2026 until December: −6.1% |
-| ICT study signals, 3,627 trades | loses a little | | 42% won, so they are for study only |
+| ICT study signals, 1,647 trades | loses a little | | 34% won, so they are for study only |
 
 ## Use it on your own computer
 
