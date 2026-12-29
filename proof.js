@@ -69,11 +69,13 @@
 
   /* what the lessons claim against what the prices did */
   const CLAIMS = [
-    ['The opening gap is half filled by 10:00 New York time', '70% of days', 'Nasdaq 43%, S&P 49%, gold 39%', 'Less often', '49 days each, October to December 2026'],
-    ['The week makes its high or low by Wednesday', '76% of weeks', '94%, and 94% again with the days in a random order', 'No edge', '2,305 weeks of Nasdaq and S&P since 2000'],
-    ['Tuesday makes the low of a rising week', '70% of weeks', '20%, and 20% again with the days in a random order', 'No edge', '1,277 rising weeks of Nasdaq and S&P since 2000'],
+    ['The first gap after the New York open, with the side of the day chart', 'Take it', '+0.10R a trade after fees, 4 of 10 won. In 2023 to 2025 +0.09R, in 2026 so far −0.12R', 'It helped, not in 2026', '1,534 trades on the Nasdaq, 2011 to 2025. It is the ICT plan'],
+    ['A day that runs far gives little back', '90% of such days', '+0.27R a trade with a close stop over all years, but −0.10R in 2023 to 2025', 'It did not last', '417 trades on the Nasdaq, 2011 to 2025'],
+    ['Gold is mostly left alone', 'Yes', 'No complete ICT trade passed our test on gold. The two best earned a little over all years, but only in two of the last four', 'True', '17 years of one minute prices'],
+    ['The opening gap is half filled by 10:00 New York time', '70% of days', '69% of days with a gap of 0.20 to 0.35%, 51% up to 0.56%, 37% up to 1%', 'True for small gaps', '2,033 days of the Nasdaq, 2010 to 2025. As a trade with a stop it did not pay'],
+    ['A rising week makes its low by Wednesday, a falling week its high', '76% of weeks', '88%, and 87% with the days in a random order', 'No edge', '1,542 weeks of Nasdaq and S&P since 2009'],
     ['A week with a name goes on in that direction', 'Yes', '47% of the weeks that had a name by Tuesday evening', 'No edge', '2,105 of 5,410 weeks in eight markets'],
-    ['After yesterday’s high or low is swept, price turns', 'Often', '49% of about 4,500 times: a coin flip', 'No edge', '8 markets, 5 minute candles'],
+    ['After yesterday’s high or low is swept, price turns', 'Often', '49% of 5,405 times: a coin flip', 'No edge', 'Gold since 2010, Nasdaq since 2011, Bitcoin since 2023'],
     ['Macros (ten minutes around the hour) move more', 'Yes', '3 to 8% more on five markets, 3% less on Bitcoin and Ether', 'Very little', '293 to 8,759 windows a market'],
     ['Price reaches yesterday’s high or low', 'Most days', 'Nasdaq 88%, S&P 87%, gold 84% of days', 'True', '5,623 to 6,630 days. A target, not an entry'],
     ['A swept 10-day low in an up-trend bounces', 'Yes', 'Nasdaq +0.53% a trade, S&P +0.33%. Falls that stayed below the low gained just as much', 'It is the dip, not the sweep', '202 and 189 trades since 2000, after fees. The Daily Playbook already buys such dips']
@@ -123,7 +125,7 @@
           ${seg('pRule', 'Rule', [['PLAY', 'Day plan'], ['TREND', 'Trend only'], ['DIP', 'Dips only']], state.rule)}
           ${seg('pSize', 'Size', [[0.5, 'Half'], [1, 'Normal'], ['learn', 'Learned'], [2, 'Double']], state.size)}
           ${seg('pFee', 'Broker holding fee', [[0, '0%'], [0.03, '3% a year'], [0.06, '6% a year']], state.fee)}
-          <label class="pick year"><span>Start in <output id="pYearOut">${y0}</output></span><input id="pYear" type="range" min="${y0}" max="2024" value="${y0}" /></label>
+          <label class="pick year"><span>Start in <output id="pYearOut">${y0}</output></span><input id="pYear" aria-label="Start in" type="range" min="${y0}" max="2024" value="${y0}" /></label>
         </div>
       </section>
       <section class="card c6" aria-labelledby="r-dd"><div class="with-btn"><h2 id="r-dd">Drop from the last high</h2></div><div class="chart gap-chart" id="labDd"></div></section>
@@ -133,10 +135,10 @@
         <p><b>What it does not show.</b> The dip rule is a well-known one, so old years are not a blind test. Prices are futures joined month to month. Bitcoin was picked knowing it went up, so treat that line with care. The Daily Playbook page reads the prices of a broker instead. On the last 211 days both gave the same trend answer on 93 of 100 days and the same dip answer on 92 of 100, so your own result will not be exactly this one.</p></div>
       </section>
       <section class="card" aria-labelledby="r-sig">
-        <h2 id="r-sig">ICT signals on this terminal <small>${N} trades, fees included</small></h2>
+        <h2 id="r-sig">ICT signals on this terminal <small>${N.toLocaleString('en-US')} trades, fees included</small></h2>
         <div class="figs gap-chart"><div class="fig"><span>Average trade</span><b>${rr(avg)}</b><small>${rr(gross)} before fees</small></div><div class="fig"><span>Winning trades</span><b>${Math.round(win * 100)}%</b><small>Winners are bigger than losers</small></div></div>
-        <p class="say">The setups are about break-even before fees and a small loss after them. That is why they are marked “study signal” and the Daily Playbook is the main guide. R is the money you risk on one trade. The test took every setup, also around big news, in jobs week and on holidays. The chart waits there, so it gives about one signal in six less.</p>
-        <div class="sig-list" id="rSig">${S.slice().sort((a, b) => place(a) - place(b) || b.n - a.n).map((x) => { const w = Math.min(50, Math.abs(x.avg) * 60); return `<div class="sig${place(x) > 8 ? ' rest' : ''}"><span>${C.esc(x.name)} <i>${x.tf}</i></span><div class="mid" aria-hidden="true"><u class="${x.avg < 0 ? 'neg' : 'pos'}" style="width:${w.toFixed(1)}%"></u></div><b>${rr(x.avg)}</b><small>${x.n} trades, ${Math.round(x.win * 100)}% won, ${x.days > 400 ? `${Math.round(x.days / 365.25)} years` : x.days + ' days'}${x.n < 30 ? ', too few to judge' : ''}</small></div>`; }).join('')}</div><p class="more"><button type="button" class="btn small" id="rAll" aria-expanded="false" aria-controls="rSig">Show the other markets</button></p>
+        <p class="say">The setups are about break-even before fees and a small loss after them. That is why they are marked “study signal” and the Daily Playbook is the main guide. R is the money you risk on one trade. The test took every setup, also around big news. The chart waits there, so it gives fewer signals. The one setup that did hold is the ICT plan of the Daily Playbook.</p>
+        <div class="sig-list" id="rSig">${S.slice().sort((a, b) => place(a) - place(b) || b.n - a.n).map((x) => { const w = Math.min(50, Math.abs(x.avg) * 60); return `<div class="sig${place(x) > 8 ? ' rest' : ''}"><span>${C.esc(x.name)} <i>${x.tf}</i></span><div class="mid" aria-hidden="true"><u class="${x.avg < 0 ? 'neg' : 'pos'}" style="width:${w.toFixed(1)}%"></u></div><b>${rr(x.avg)}</b><small>${x.n.toLocaleString('en-US')} trades, ${Math.round(x.win * 100)}% won, ${x.days > 400 ? `${Math.round(x.days / 365.25)} years` : x.days + ' days'}${x.n < 30 ? ', too few to judge' : ''}</small></div>`; }).join('')}</div><p class="more"><button type="button" class="btn small" id="rAll" aria-expanded="false" aria-controls="rSig">Show the other markets</button></p>
       </section>
       <section class="card" aria-label="Claims checked"><h2>Lesson claims, measured</h2>${C.table(['Claim', 'Lessons say', 'We measured', 'Result', 'Data'], CLAIMS.map((r) => [C.esc(r[0]), C.esc(r[1]), C.esc(r[2]), `<b>${C.esc(r[3])}</b>`, C.esc(r[4])]), 'stack')}</section>
       <section class="card" aria-label="Research"><h2>What studies found</h2><ul class="sources">${SOURCES.map((s) => `<li>${C.esc(s[0])}. <a href="${s[2]}" target="_blank" rel="noopener">${C.esc(s[1])}</a></li>`).join('')}</ul></section></div>`;
@@ -144,7 +146,7 @@
     pick('pMarket', 'market'); pick('pRule', 'rule'); pick('pSize', 'size', 1); pick('pFee', 'fee', 1);
     host.querySelector('#pYear').addEventListener('input', (e) => { state.year = +e.target.value; host.querySelector('#pYearOut').textContent = e.target.value; draw(host); });
     host.querySelector('#labTable').addEventListener('click', (e) => { state.table = !state.table; e.target.setAttribute('aria-pressed', state.table); e.target.textContent = state.table ? 'Show as chart' : 'Show as table'; draw(host); });
-    host.querySelector('#rAll').addEventListener('click', (e) => { const on = host.querySelector('#rSig').classList.toggle('all'); e.target.setAttribute('aria-expanded', on); e.target.textContent = on ? 'Only the first five' : 'Show the other markets'; });
+    host.querySelector('#rAll').closest('.more').hidden = !host.querySelector('#rSig .rest'); host.querySelector('#rAll').addEventListener('click', (e) => { const on = host.querySelector('#rSig').classList.toggle('all'); e.target.setAttribute('aria-expanded', on); e.target.textContent = on ? 'Only the first five' : 'Show the other markets'; });
     draw(host); return true;
   }
 

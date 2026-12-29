@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
   const E = root.ICTEngine, Desk = E.Desk, MIN = 6e4, DAY = 864e5, START = 5000;
-  const RULES = { risk: 1, maxRisk: 2, dayLoss: 3, twoLosses: true, openRisk: 3, cooldown: 30, dayTrades: 10, autopilot: false, xmasRest: true, lotPoint: 1, signals: false };
+  const RULES = { risk: 1, maxRisk: 2, dayLoss: 3, losses: 1, openRisk: 3, cooldown: 30, dayTrades: 10, autopilot: false, xmasRest: true, lotPoint: 1, signals: false };
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } };
   const drop = (k) => { try { localStorage.removeItem(k); } catch (_) { /* blocked */ } };
@@ -21,7 +21,7 @@
   const usd = (v) => `${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}`;
   const riskOf = (t) => Math.max(0.01, Math.abs(+t.initRiskUsd || (t.initRisk || Math.abs(t.entry - (t.initSL ?? t.sl))) * (t.qty || 0)) || 0.01);
   const rOf = (t) => (t.pnl || 0) / riskOf(t);
-  const idOf = (t) => t.rawSymbol || t.symbol, WHO = { AUTO: 'AI Pilot, chart signals', PILOT: 'AI Pilot' }, whoOf = (t) => WHO[t.mode] || 'You';
+  const idOf = (t) => t.rawSymbol || t.symbol, WHO = { AUTO: 'AI Pilot, chart signals', PILOT: 'AI Pilot', ICT: 'ICT plan' }, whoOf = (t) => WHO[t.mode] || 'You';
   /* a price that cannot belong to this trade is never used. A trade without a target may run for months, so it gets more room */
   const sane = (t, p) => (t.plain ? p / t.entry < 8 && p / t.entry > 0.1 : p / t.entry < 1.6 && p / t.entry > 0.6);
 
@@ -41,7 +41,7 @@
     function load() {
       rev = seen(); const raw = read(K, []); list = (Array.isArray(raw) ? raw : []).filter((t) => t && t.side && t.entry > 0);
       const b = parseFloat(read(B, NaN)); balance = Number.isFinite(b) ? b : START;
-      const old = read('ict_v3_layout', {}); rules = { ...RULES, risk: Math.min(RULES.maxRisk, +old.riskPct || RULES.risk), ...read(KR, {}) }; day = read(KD, null); tidy();
+      const old = read('ict_v3_layout', {}); rules = { ...RULES, risk: Math.min(RULES.maxRisk, +old.riskPct || RULES.risk), ...read(KR, {}) }; { const r = read(KR, null); if (r && r.losses == null) rules.losses = r.twoLosses === false ? 0 : 2; delete rules.twoLosses; } /* who had chosen before keeps two losses */ day = read(KD, null); tidy();
       if (memory && memory.scrub) memory.scrub(0.1 * Math.max(balance, START));
     }
     /* trades of older versions get what they need today */
@@ -83,11 +83,11 @@
     }
     const atRisk = (t) => (t.status === 'WAITING' ? riskOf(t) : Math.max(0, (t.booked || 0) - Desk.worth(t, t.sl)));
     function limits(add = 0, bot = false) {
-      const d = today(), pnl = equity() - d.start, floor = -Math.abs(d.start) * (rules.dayLoss / 100), lost = closedToday().filter((t) => t.mode !== 'PILOT' && rOf(t) < -0.2).length, open = list.filter(active).reduce((a, t) => a + atRisk(t), 0), room = Math.max(1, balance) * (rules.openRisk / 100);
+      const d = today(), pnl = equity() - d.start, floor = -Math.abs(d.start) * (rules.dayLoss / 100), lost = closedToday().filter((t) => t.mode !== 'PILOT' && t.mode !== 'ICT' && rOf(t) < -0.2).length, open = list.filter(active).reduce((a, t) => a + atRisk(t), 0), room = Math.max(1, balance) * (rules.openRisk / 100);
       let stop = null;
       if (balance <= 0) stop = 'The demo account is empty. Start a fresh one in the Trade Ledger.';
       else if (pnl <= floor) stop = `Daily loss limit reached (${rules.dayLoss}%). Trading opens again tomorrow, New York time.`;
-      else if (rules.twoLosses && lost >= 2 && !bot) stop = 'Two losses today. You are done until tomorrow, New York time.';
+      else if (rules.losses > 0 && lost >= rules.losses && !bot) stop = `${rules.losses === 1 ? 'One loss' : 'Two losses'} today. You are done until tomorrow, New York time.`;
       else if (add && open + add > room * 1.001) stop = `Too much at risk at once. Open risk is ${usd(open)}, the most allowed is ${usd(room)}.`;
       return { stop, pnl, floor, lost, open, room, start: d.start };
     }
@@ -111,10 +111,10 @@
       if (step && step(m) === null) return bad('The exchange rate for this market is still on its way, so the lots are not known. Try again in a moment', true);
       const z = size({ entry, sl: o.sl, cost: m.cost, risk: o.risk, scale: o.scale, market: m }); if (!(z.qty > 0)) return bad(z.least > z.want ? `Too small: with this stop even 0.01 lots risk ${usd(z.least)}, and you allow ${usd(z.want)}` : 'The size is zero');
       if (z.feeShare > 0.5) return bad(`The stop is too close: fees would eat ${z.feeShare > 0.99 ? 'more than the whole' : `${Math.round(z.feeShare * 100)}% of the`} risk`);
-      const lim = limits(z.cash, o.mode === 'PILOT'); if (lim.stop) return bad(lim.stop);
+      const lim = limits(z.cash, o.mode === 'PILOT' || o.mode === 'ICT'); if (lim.stop) return bad(lim.stop);
       const base = {
         id: t0 + Math.floor(Math.random() * 999), mode: o.mode || 'MANUAL', symbol: m.short, rawSymbol: m.id, tf: o.tf, session: o.session || 'Other', grade: o.grade || '', model: o.model || '', note: o.note || '', signalId: o.signalId || null,
-        side: o.side, entry, sl: o.sl, tp: o.tp ?? null, tp2: o.tp2 ?? o.tp ?? null, ...(o.plain ? { plain: true, night: o.night || 0, nights: 0, rule: o.rule || null } : {}), qty: z.qty, lots: z.lots, cost: m.cost, initRiskUsd: +z.cash.toFixed(2), followed: o.followed !== false, placedAt: t0, openedAt: t0, closedAt: null, exitPrice: null, booked: 0, v: 5,
+        side: o.side, entry, sl: o.sl, tp: o.tp ?? null, tp2: o.tp2 ?? o.tp ?? null, ...(o.plain ? { plain: true, night: o.night || 0, nights: 0, rule: o.rule || null } : {}), ...(o.own ? { own: o.own } : {}) /* its own rule: the part at the target, and the hour of the end */, qty: z.qty, lots: z.lots, cost: m.cost, initRiskUsd: +z.cash.toFixed(2), followed: o.followed !== false, placedAt: t0, openedAt: t0, closedAt: null, exitPrice: null, booked: 0, v: 5,
         ...(o.why ? { why: { ...o.why, b: +balance.toFixed(2) } } : {}) /* what the chart and the checks said at this moment, for the story of the trade */
       };
       const t = instant ? begin(base, t0) : { ...base, initSL: o.sl, initTP: o.tp, initRisk: Math.abs(entry - o.sl), realizedPnl: 0, status: 'WAITING', pnl: 0, expires: o.expires || t0 + DAY, seen: Math.ceil(t0 / MIN) * MIN, ...((o.mode || 'MANUAL') === 'MANUAL' && (o.stay || s * (o.price - o.tp) >= 0) ? { stay: true } : {}) }; /* stay: the price has to come through the target to reach the entry, or it is your own idea. Then the target coming first ends nothing */
@@ -130,7 +130,8 @@
       if (t.status === 'WAITING') {
         /* the clock comes first: an order whose time is over cannot fill any more, also not at the first price after a weekend */
         const out = (why) => { t.status = 'CANCELLED'; t.closedAt = bar.time; t.note = [t.note, why].filter(Boolean).join('. '); return 'cancel'; }; if (bar.time >= t.expires) return out('Time ran out');
-        const hit = s > 0 ? bar.low <= t.entry : bar.high >= t.entry, gone = !t.stay && (s > 0 ? bar.high >= t.tp : bar.low <= t.tp); if (!hit) return gone ? out('Target came first') : null;
+        /* a candle that only touches the order did not surely fill it: the price has to trade through. A live price at the entry fills */
+        const hit = isTick ? (s > 0 ? bar.low <= t.entry : bar.high >= t.entry) : s > 0 ? bar.low < t.entry : bar.high > t.entry, gone = !t.stay && (s > 0 ? bar.high >= t.tp : bar.low <= t.tp); if (!hit) return gone ? out('Target came first') : null;
         /* a live price that jumped over the entry counts like a candle: is it already beyond the stop, the trade lost its risk and not more */
         Object.assign(t, begin(t, bar.time)); settle(t); const r = Desk.step(t, { open: t.entry, high: s > 0 ? t.entry : bar.high, low: s > 0 ? bar.low : t.entry, close: bar.close, time: bar.time }, set);
         settle(t); if (r.closed) { finish(t); return 'stop'; } t.pnl = Desk.worth(t, bar.close); return 'filled';
@@ -138,11 +139,11 @@
       /* a stop that was moved in the middle of a minute: the candle of that minute, and those before it, are still checked against the old one. What happened after the move was seen by the live prices */
       const now0 = t.sl, early = !isTick && t.slAt && bar.time < t.slAt; if (early) t.sl = t.slWas;
       const r = Desk.step(t, bar, set); if (!r.closed) { if (early) t.sl = s > 0 ? Math.max(t.sl, now0) : Math.min(t.sl, now0); else if (isTick && t.sl !== now0) moved(t, now0, bar.time); }
-      settle(t); if (r.closed) { finish(t); return r.list.includes('tp2') ? 'tp2' : 'stop'; }
+      settle(t); if (r.closed) { finish(t); return r.list.includes('tp2') ? 'tp2' : r.list.includes('clock') ? 'clock' : 'stop'; }
       t.pnl = Desk.worth(t, bar.close); return r.list[r.list.length - 1] || (slept ? 'night' : null);
     }
     function moved(t, was, time) { if (!(t.slAt > t.seen)) t.slWas = was; t.slAt = time; }
-    function finish(t) { if (memory && t.mode && t.mode !== 'PILOT') memory.recordOutcome({ ...t, model: t.model || t.note }); }
+    function finish(t) { if (memory && t.mode && t.mode !== 'PILOT' && t.mode !== 'ICT') memory.recordOutcome({ ...t, model: t.model || t.note }); }
 
     function tick(id, price, set, time = now()) {
       if (!(price > 0) || sync()) return; let big = false, any = false, odd = false;
@@ -153,7 +154,7 @@
     function bars(id, rows, set, since = 0) {
       if (sync()) return false; const d = today(), dawn = E.nyAt(E.ny(now()).day, 0); let big = false, whole = true, fix = false; for (const t of list) {
         if (!active(t) || idOf(t) !== id) continue; const from = t.seen || Math.ceil(t.openedAt / MIN) * MIN, was = val(t); let night = null; if (from < since) { whole = false; continue; }
-        for (const b of rows) { if (b.time < (t.seen || from)) continue; const e = feed(t, b, set, false); if (b.time < dawn) night = val(t); t.seen = b.end; if (e) { big = true; tell('event', { type: e, trade: t, late: true }); } if (!active(t)) break; }
+        for (const b of rows) { if (b.time < (t.seen || from)) continue; const e = feed(t, b, set, false); if (b.time < dawn) night = val(t); t.seen = b.end; if (e) { big = true; tell('event', { type: e, trade: t, late: now() - b.end > 3 * MIN }); } if (!active(t)) break; }
         if (night != null) { const v = d.v || (d.v = {}); d.start += night - (v[t.id] ?? was); v[t.id] = night; fix = true; }
       }
       if (fix) write(KD, d);
@@ -243,7 +244,7 @@
     /* nothing is cleared before the old account is really put aside. No room for two copies: then it is moved, if it must be without the stories of its trades.
        force: the person has saved it as a file, so it may go */
     function reset(start = START, force = false) {
-      sync(); const mine = me(); let ok = keep(ASIDE, mine) || blocked();
+      sync(); const mine = me(); let ok = (!list.length && !!read(ASIDE, null)) || keep(ASIDE, mine) || blocked(); /* an empty account never takes the place of the trades that were put aside */
       if (!ok) { const raw = localStorage.getItem(K); drop(K); ok = write(ASIDE, mine) || write(ASIDE, { ...mine, list: list.map(({ why, ...t }) => t) }); if (!ok && !force) { try { localStorage.setItem(K, raw); } catch (_) { /* it was there a moment ago */ } return false; } if (!ok) drop(ASIDE); }
       list = []; balance = start; day = null; drop(KD); drop(KF); save(); return true;
     }
@@ -276,7 +277,7 @@
     make(more = {}) { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^ict_/.test(k)) o[k] = localStorage.getItem(k); } return JSON.stringify({ app: 'Institutional Trading Terminal', made: new Date().toISOString(), data: { ...o, ...more } }, null, 1); },
     restore(text) { let x = null; try { x = JSON.parse(text); } catch (_) { /* not our file */ } const d = x && x.data; if (!d || typeof d !== 'object') throw new Error('This is not a backup file of the terminal'); const keys = Object.keys(d).filter((k) => /^ict_[a-z0-9_]+$/i.test(k) && typeof d[k] === 'string'); if (!keys.length) throw new Error('The backup file is empty');
       /* the terminal never saves page code. A file that holds some comes from somebody else */
-      if (keys.some((k) => /<\s*\/?\s*(script|img|svg|iframe|object|embed|link|style|video|audio|math|form|meta|base|template)\b/i.test(d[k]))) throw new Error('This file holds foreign code. Nothing was changed.');
+      if (keys.some((k) => /<\/?(script|img|svg|iframe|object|embed|link|style|video|audio|math|form|meta|base|template)\b/i.test(d[k]))) throw new Error('This file holds foreign code. Nothing was changed.');
       const mine = []; for (let i = 0; i < localStorage.length; i++) if (/^ict_/.test(localStorage.key(i))) mine.push(localStorage.key(i)); const old = mine.map((k) => [k, localStorage.getItem(k)]);
       try { mine.forEach(drop); for (const k of keys) localStorage.setItem(k, d[k]); } catch (_) { keys.forEach(drop); for (const [k, v] of old) localStorage.setItem(k, v); throw new Error('This browser has no room for the backup. Nothing was changed.'); } return keys.length; }
   };

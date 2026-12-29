@@ -70,7 +70,7 @@ window.NewsRadar = (function () {
   let all = null;
   function events() {
     if (!all) {
-      const mine = read(KEY.custom, []).map((e) => ({ id: e.id, code: 'OWN', title: e.title, cur: e.cur || 'USD', impact: e.impact === 'MED' ? 'MED' : 'HIGH', ts: Date.parse(e.iso), custom: true })).filter((e) => Number.isFinite(e.ts));
+      const mine = [].concat(read(KEY.custom, [])).filter((e) => e && e.id).map((e) => ({ id: e.id, code: 'OWN', title: e.title, cur: e.cur || 'USD', impact: e.impact === 'MED' ? 'MED' : 'HIGH', ts: Date.parse(e.iso), custom: true })).filter((e) => Number.isFinite(e.ts));
       all = [...OFFICIAL, ...mine].sort((a, b) => a.ts - b.ts);
     }
     return all;
@@ -79,9 +79,9 @@ window.NewsRadar = (function () {
     const [h, m] = String(time || '').split(':').map(Number), name = String(title || '').trim().slice(0, 60);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !Number.isFinite(h) || !Number.isFinite(m) || !name) return null;
     const e = { id: 'c_' + now(), iso: new Date(E.nyAt(dayOf(date), h * 60 + m)).toISOString(), cur: String(cur || 'USD').toUpperCase(), impact: impact === 'MED' ? 'MED' : 'HIGH', title: name, custom: true };
-    write(KEY.custom, [...read(KEY.custom, []), e]); all = null; return e;
+    write(KEY.custom, [...[].concat(read(KEY.custom, [])).filter((e) => e && e.id), e]); all = null; return e;
   }
-  function removeEvent(id) { write(KEY.custom, read(KEY.custom, []).filter((e) => e.id !== id)); all = null; }
+  function removeEvent(id) { write(KEY.custom, [].concat(read(KEY.custom, [])).filter((e) => e && e.id).filter((e) => e.id !== id)); all = null; }
 
   /* US news moves everything. Euro and pound news only matter where the euro or the pound is one side of the price. */
   const touches = (e, marketId) => !marketId || e.cur === 'USD' || e.cur === 'XAU' || String(marketId).includes(e.cur) || (((window.Feeds && window.Feeds.market(marketId)) || {}).cur || '') === e.cur;
@@ -122,7 +122,7 @@ window.NewsRadar = (function () {
   }
   /* news: a headline of a news desk, with its address, its topic and the markets it can move. They have their own room in the list, so they never push out your own lines */
   function post({ tag = 'MACRO', source = 'You', text = '', urgent = false, key = null, ts = now(), url = '', topic = '', mk = null, news = false }) {
-    const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 180), list = wireAll();
+    const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 260), list = wireAll();
     if (!clean || (key && list.some((x) => x.dedupKey === key))) return null;
     const x = { id: `w_${ts}_${Math.random().toString(36).slice(2, 7)}`, ts, tag, source: String(source).slice(0, 24), text: clean, urgent: !!urgent, dedupKey: key, ...(url ? { url: String(url).slice(0, 300) } : {}), ...(topic ? { topic } : {}), ...(mk ? { mk } : {}), ...(news ? { news: true } : {}) };
     const l = [x, ...list].sort((a, b) => b.ts - a.ts); let a = 0, b = 0; write(KEY.wire, l.filter((q) => (q.news ? ++a <= 110 : ++b <= 60))); return x;
@@ -162,7 +162,7 @@ window.NewsRadar = (function () {
   function ics(list, { before = [15], name = 'Big news for traders', made = now() } = {}) {
     const two = (n) => String(n).padStart(2, '0'), stamp = (t) => { const d = new Date(t); return `${d.getUTCFullYear()}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}T${two(d.getUTCHours())}${two(d.getUTCMinutes())}00Z`; }, words = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'), size = (c) => { const p = c.codePointAt(0); return p < 128 ? 1 : p < 2048 ? 2 : p < 65536 ? 3 : 4; };
     const fold = (l) => { let o = '', n = 0; for (const c of l) { const k = size(c); if (n + k > 73) { o += '\r\n '; n = 1; } o += c; n += k; } return o; }, date = (d) => isoOf(d).replace(/-/g, '');
-    const one = (e) => { const id = `${e.custom ? e.id : `${e.code}-${stamp(e.ts)}`}@institutional-trading-terminal`, d = E.ny(e.ts).day; return ['BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${stamp(made)}`, ...(e.allDay ? [`DTSTART;VALUE=DATE:${date(d)}`, `DTEND;VALUE=DATE:${date(d + 1)}`] : [`DTSTART:${stamp(e.ts)}`, `DTEND:${stamp(e.ts + 15 * MIN)}`]), `SUMMARY:${words(e.allDay ? `${e.title}: US markets closed` : e.title)}`, `DESCRIPTION:${words(e.allDay ? 'No trades on this day.' : `Moves ${moves(e)}.${e.impact === 'HIGH' ? ' Stand aside before it, and for 15 minutes after it.' : ''}${e.usual ? ' Usual time, it can still move.' : ''}`)}`, 'TRANSP:TRANSPARENT', ...(e.allDay ? [] : before.flatMap((m) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-PT${m}M`, `DESCRIPTION:${words(`${e.title} in ${m} minutes`)}`, 'END:VALARM'])), 'END:VEVENT']; };
+    const one = (e) => { const id = `${e.custom ? e.id : `${e.code}-${stamp(e.ts)}`}@institutional-trading-terminal`, d = E.ny(e.ts).day; return ['BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${stamp(made)}`, ...(e.allDay ? [`DTSTART;VALUE=DATE:${date(d)}`, `DTEND;VALUE=DATE:${date(d + 1)}`] : [`DTSTART:${stamp(e.ts)}`, `DTEND:${stamp(e.ts + 15 * MIN)}`]), `SUMMARY:${words(e.allDay ? `${e.title}: US markets closed` : e.title)}`, `DESCRIPTION:${words(e.allDay ? 'No trades on this day.' : `Moves ${moves(e)}.${e.impact === 'HIGH' ? ' Stand aside before it and right after it.' : ''}${e.usual ? ' Usual time, it can still move.' : ''}`)}`, 'TRANSP:TRANSPARENT', ...(e.allDay ? [] : before.flatMap((m) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-PT${m}M`, `DESCRIPTION:${words(`${e.title} in ${m} minutes`)}`, 'END:VALARM'])), 'END:VEVENT']; };
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Institutional Trading Terminal//Big news//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${words(name)}`, 'REFRESH-INTERVAL;VALUE=DURATION:P1D', 'X-PUBLISHED-TTL:P1D', ...list.flatMap(one), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
   }
 

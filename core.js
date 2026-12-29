@@ -18,7 +18,7 @@ window.App = (function () {
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } };
   const canSave = write('ict_v5_try', 1); if (canSave) localStorage.removeItem('ict_v5_try');
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wait = (ms) => new Promise((r) => setTimeout(r, ms)), copy = (o) => JSON.parse(JSON.stringify(o));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), naps = new Set(), wait = (ms) => new Promise((r) => { const n = { at: Date.now() + ms, go() { if (naps.delete(n)) r(); } }; naps.add(n); setTimeout(n.go, ms); }), copy = (o) => JSON.parse(JSON.stringify(o));
   const esc = window.Charts.esc, ico = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}" /></svg>`;
   /* the mark of every checklist: a thin ring that a small check closes. A dash says no, a plus is a bonus, an empty ring is still open */
   const MARK = { on: 'M5.9 10.3l2.8 2.8 5.4-6.2', no: 'M6.5 10h7', plus: 'M10 6.5v7M6.5 10h7' }, ring = (k) => `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" pathLength="1"/>${MARK[k] ? `<path d="${MARK[k]}" pathLength="1"/>` : ''}</svg>`;
@@ -45,7 +45,7 @@ window.App = (function () {
 
   /* ============================================================ settings (old saved choices are kept) */
   const SET0 = { timezone: 'America/New_York', timeFormat: '24h', dateFormat: 'MMM DD', showSeconds: false, showGrid: true, showName: false, showCrosshair: true, showPriceLine: true, showClosedTrades: true, showTradePnl: true, allZones: false };
-  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = { ...E.DEFAULTS, ...read('ict_v5_engine', {}) }, look = { theme: '', candles: 'theme', shape: 'full', custom: null, ...read('ict_v5_look', {}) };
+  const set = { ...SET0, ...read('ict_v47_settings', {}) }, rules = (() => { const r = read('ict_v5_engine', null), o = { ...E.DEFAULTS, ...(r || {}) }; if (r && !r.v8) { o.stopSteps = E.DEFAULTS.stopSteps; o.needTarget = E.DEFAULTS.needTarget; } o.v8 = 1; return o; })(), look = { theme: '', candles: 'theme', shape: 'full', custom: null, ...read('ict_v5_look', {}) };
   if (N.prefs().shieldEnabled === false) rules.newsGuard = false;
   /* TFS: the five the Autopilot may follow. ALL: every timeframe there is. lay.tfs: the ones you keep in the bar */
   const ALL = Object.keys(F.TF), TFS = ['1m', '5m', '15m', '1h', '4h'], BAR = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'], WORD = { '1d': 'Day', '1w': 'Week', '1M': 'Month' }, tfName = (tf) => WORD[tf] || tf, lay = { symbol: null, tf: '5m', rightWidth: 312, rightCollapsed: false, bottomHeight: 210, bottomCollapsed: false, rightTab: 'setup', bottomTab: 'signals', ...read('ict_v3_layout', {}) };
@@ -122,7 +122,7 @@ window.App = (function () {
   /* thin: too few finished candles for the engine, so only the chart is shown. quiet: day, week and month charts have zones and levels but no signals */
   const live = { key: 0, id: '', tf: '', m: F.market(lay.symbol), ms: 3e5, bars: [], m15: [], eng: null, view: null, list: [], saved: null, price: 0, at: 0, fast: 0, open: true, state: 'load', ctxAt: 0, done: 0, busy: false, again: false, stream: null, pilot: '', thin: false, quiet: false, past: [], seam: 0, end: '', digging: null, failed: 0 };
   const events = (id = live.id) => N.forMarket(id);
-  const context = (t = F.now(), m = live.m) => E.timeContext(t, { kind: m.kind, settings: rules, events: N.forMarket(m.id) });
+  const context = (t = F.now(), m = live.m) => E.timeContext(t, { kind: m.kind, settings: rules, events: N.forMarket(m.id), gap: m.id === live.id && live.eng ? live.eng.openGap : null });
   /* is it really traded now? The clock says when it should be, the source says whether prices come. rest: what the source said about a market that is not on the board */
   const trades = (id, rest = 0) => { const m = F.market(id), t = F.now(); if (!m || !E.marketOpen(t, m.kind)) return false; if (m.kind === 'crypto' || !E.marketOpen(t - 10 * MIN, m.kind)) return true; const q = F.quotes.get(id); return !(rest || (q && q.rest) || (id === live.id && live.state === 'still')); };
   const state = (s) => { if (live.state !== s) { live.state = s; emit('state', s); } };
@@ -246,9 +246,11 @@ window.App = (function () {
     if (t - live.ctxAt > 30 * MIN) return 'The higher timeframe data is old. Wait for the feed.'; if (p) return `You pressed pause. ${p} min left.`; return null;
   }
   /* demo orders from the study signals of the open chart, only when that switch is on. What the Night Shift learned may hold one back, never make one bigger. */
-  const strange = () => (!live.m.tested ? `Only trades the eight tested markets, and ${live.m.name} is not one of them` : !TFS.includes(live.tf) ? 'Only follows the 1m, 5m, 15m, 1h and 4h charts' : null);
+  const strange = () => (!live.m.tested ? `Only follows signals on its eight standard markets, and ${live.m.name} is not one of them` : !TFS.includes(live.tf) ? 'Only follows the 1m, 5m, 15m, 1h and 4h charts' : null);
   /* how much the bot may do. watch: only ideas. practice: also practice trades beside the account. trade: also demo orders. What it trades is decided in pilot.js */
-  const BOT = 'ict_v6_bot', bot = { get level() { return account.rules.autopilot ? 'trade' : read(BOT, {}).level === 'watch' ? 'watch' : 'practice'; }, choose(k) { write(BOT, { ...read(BOT, {}), level: k === 'watch' ? 'watch' : 'practice' }); account.setRules({ autopilot: k === 'trade' }); emit('pilot-switch'); emit('bot', k); pilot(); } };
+  const BOT = 'ict_v6_bot', bot = { get level() { return account.rules.autopilot ? 'trade' : read(BOT, {}).level === 'watch' ? 'watch' : 'practice'; }, choose(k) { write(BOT, { ...read(BOT, {}), level: k === 'watch' ? 'watch' : 'practice' }); account.setRules({ autopilot: k === 'trade' }); emit('pilot-switch'); emit('bot', k); pilot(); },
+    /* the markets it may study and trade: null means all of them. since: when that was changed */
+    get markets() { const l = read(BOT, {}).markets; return Array.isArray(l) && l.length ? l : null; }, get since() { return read(BOT, {}).since || 0; }, trades(l) { write(BOT, { ...read(BOT, {}), markets: l && l.length ? l : undefined, since: Date.now() }); emit('bot', bot.level); emit('bot-markets'); } };
   const resting = () => { const s = account.rules.xmasRest && E.season(F.now()); return s && s.id === 'xmas' ? 'It rests in Christmas week, like the lessons' : null; };
   const alone = new Set(); /* signals that were left alone are named once, also after another timeframe was open */
   function pilot() {
@@ -278,7 +280,7 @@ window.App = (function () {
   function second() {
     const t = F.now(), away = Date.now() - beat > 90e3; beat = Date.now(); if (away) { soil(); sweep(); settle(); }
     emit('second', t); const m = Math.floor(t / MIN); if (m === lastMin) return; lastMin = m; if (lead) account.today(); /* so the day begins with the worth at midnight */ emit('minute', t);
-    if (m % 1 === 0) setTimeout(sweep, 4000); if (live.eng && (t - live.ctxAt > 4 * MIN || t > dueAt() + 0.4 * live.ms)) settle(); clearForNews(); pilot(); if (m % 5 === 0) scan(); if (m % 60 === 0) F.syncClock();
+    if (m % 1 === 0) setTimeout(sweep, 4000); if (live.eng && (t - live.ctxAt > 4 * MIN || t > dueAt() + 0.4 * live.ms)) settle(); clearForNews(); pilot(); if (m % 5 === 0) scan(); if (m % 60 === 0 || !F.synced) F.syncClock();
     for (const e of N.upcoming({ med: N.prefs().includeMed, marketId: live.id, count: 4 })) { if (e.allDay) continue; const left = Math.round((e.ts - t) / MIN); for (const at of [15, 5]) if (left <= at && left > at - 4 && !warned.has(e.id + at)) { warned.add(e.id + at); emit('news', e, left); break; } }
   }
   addEventListener('online', () => { soil(); settle(); sweep(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastMin = -1; second(); } });
@@ -289,7 +291,7 @@ window.App = (function () {
     const follow = () => F.follow([...M.favs, lay.symbol, ...account.watch().keys(), ...(window.Pilot ? window.Pilot.ids() : [])]); follow(); on('open', follow); on('account', (w) => { if (w !== 'price') follow(); }); on('mind', (w) => { if (w === 'done' || w === 'ready') follow(); }); M.onFavs(() => { follow(); emit('favs'); setTimeout(scan, 1500); }); { let n = 0; const all = () => { const p = E.ny(F.now()), open = p.wd >= 1 && p.wd <= 5 && p.mins >= 480 && p.mins < 630; if ((open || F.pace > 2500) && n++ < 15) return setTimeout(all, 60e3); M.refresh().then((ok) => ok && emit('favs')); }; setTimeout(all, 12e3); }
     F.board((id, q, isLive) => { if (isLive && id !== live.id) feedTrades(id, q.price, q.aid); emit('quote', id, q, isLive); });
     /* is the clock of the PC ahead, the running candle looks finished. So the chart is opened once more with the right time */
-    if (!F.synced) clock.then((d) => { if (d < -5000) openMarket(); }); openMarket(); setInterval(second, 1000); second(); setTimeout(scan, 9000);
+    if (!F.synced) clock.then((d) => { if (d < -5000) openMarket(); }); openMarket(); setInterval(second, 1000); second(); /* behind other windows a page gets its own timers only once a minute, so a small helper thread keeps the second there */ try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)']))); w.onmessage = () => { if (!document.hidden) return; second(); const t = Date.now(); for (const n of [...naps]) if (t >= n.at) n.go(); }; } catch (_) { /* then once a minute */ } setTimeout(scan, 9000);
     const wire = async () => { if (N.wireUrl()) { const r = await N.pollWire(); if (r.added) emit('wire', r.added); } }; wire(); setInterval(wire, 45e3);
   }
 

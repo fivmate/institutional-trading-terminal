@@ -10,7 +10,7 @@ window.Markets = (function () {
   const GROUPS = [['index', 'Indices'], ['metal', 'Metals and energy'], ['fx', 'Currencies'], ['crypto', 'Crypto'], ['share', 'Shares']];
   /* the tested eight: the names people look for */
   const EIGHT = {
-    QQQ: ['US100', 'The 100 biggest companies of the Nasdaq', 'index', 'nas100 us100 ustec nq ndx tech qqq'], SPY: ['US500', '500 big US companies', 'index', 'sp500 spx us500 es snp spy'], 'XAU/USD': ['XAUUSD', 'One ounce in US dollars', 'metal', 'xau gc bullion'], PAXGUSDT: ['PAXG/USDT', 'A token for one ounce of gold, day and night', 'metal', 'paxg pax crypto'],
+    QQQ: ['US100', 'The 100 biggest companies of the Nasdaq', 'index', 'nas100 us100 ustec nq ndx tech qqq'], SPY: ['US500', '500 big US companies', 'index', 'sp500 spx us500 es snp spy sp'], 'XAU/USD': ['XAUUSD', 'One ounce in US dollars', 'metal', 'xau gc bullion'], PAXGUSDT: ['PAXG/USDT', 'A token for one ounce of gold, day and night', 'metal', 'paxg pax crypto'],
     BTCUSDT: ['BTC/USDT', 'Bitcoin in US dollars, day and night', 'crypto', 'btc xbt'], ETHUSDT: ['ETH/USDT', 'Ethereum in US dollars, day and night', 'crypto', 'eth ether'], 'EUR/USD': ['EURUSD', 'Euro, US dollar', 'fx', 'eur 6e fiber'], 'GBP/USD': ['GBPUSD', 'British pound, US dollar', 'fx', 'gbp 6b cable sterling']
   };
   const DOLLAR = new Set(['USDT', 'USDC', 'FDUSD', 'USD1', 'U', 'USD', 'RLUSD', 'USDS', 'TUSD', 'BUSD']), CASH = new Set([...DOLLAR, 'USDE', 'DAI', 'BFUSD', 'XUSD', 'RWUSD', 'FRAX', 'EURI', 'EUR', 'AEUR', 'KGST', 'USDP']), MONEY = { TRY: 'Turkish lira', EUR: 'euro', BRL: 'Brazilian real', JPY: 'Japanese yen', IDR: 'Indonesian rupiah', ZAR: 'South African rand', ARS: 'Argentine peso', MXN: 'Mexican peso', COP: 'Colombian peso', KZT: 'Kazakh tenge', AED: 'UAE dirham', THB: 'Thai baht' };
@@ -30,7 +30,7 @@ window.Markets = (function () {
   }
   for (const l of D.biquote.split('\n')) put(bi(l));
   for (const q in D.binance) D.binance[q].split(' ').forEach((x, i) => { const k = x.lastIndexOf(':'); put(bin(x.slice(0, k), q, +x.slice(k + 1), i)); });
-  { const s = read(LIST, null); if (s) { for (const x of s.coin || []) put(bin(x[0], x[1], x[2], 900)); for (const x of s.line || []) put(bi(x)); for (const k of s.gone || []) gone.add(k); } }
+  try { const s = read(LIST, null); if (s) { for (const x of s.coin || []) put(bin(x[0], x[1], x[2], 900)); for (const x of s.line || []) put(bi(x)); for (const k of s.gone || []) gone.add(k); } } catch (_) { /* a damaged list */ }
   for (const m of list) if (m.pair && !by.has(m.pair)) m.pair = by.has(m.pair.replace('/', '')) ? m.pair.replace('/', '') : undefined;
   F.add(list);
 
@@ -46,7 +46,7 @@ window.Markets = (function () {
       } else out.gone.push(...[...gone].filter((k) => by.get(k) && by.get(k).src === 'binance'));
       if (b.status === 'fulfilled' && b.value.length > 200) {
         const open = new Set(b.value.map((x) => x.name)); for (const m of list) if (m.src !== 'binance' && !open.has(m.code)) out.gone.push(m.id);
-        for (const x of b.value) { if (by.has(x.name) || skip.has(x.name) || !/^[A-Z0-9]{2,16}USDT$/.test(x.name) || x.type !== 'Stock') continue; const t = x.name.slice(0, -4), n = String(x.description || t).replace(/[|<>\n]/g, ' ').slice(0, 40); if (by.has(t) || by.has(`${t}BUSDT`)) continue; const l = `${x.name}|${n} token|${t}, a token that follows the share, day and night|share|crypto|2|2000||${t.toLowerCase()}`; out.line.push(l); put(bi(l)); }
+        for (const x of b.value) { if (by.has(x.name) || skip.has(x.name) || !/^[A-Z0-9]{2,16}USDT$/.test(x.name) || x.type !== 'Stock') continue; const t = x.name.slice(0, -4), n = String(x.description || t).replace(/[|<>\n]/g, ' ').slice(0, 40); if (by.has(t) || by.has(`${t}BUSDT`)) continue; const l = `${x.name}|${n} token|${t}, a token that follows the share, day and night|share|crypto|${Math.max(2, +x.digits || 2)}|2000||${t.toLowerCase()}`; out.line.push(l); put(bi(l)); }
       } else out.gone.push(...[...gone].filter((k) => by.get(k) && by.get(k).src !== 'binance'));
       if (a.status !== 'fulfilled' && b.status !== 'fulfilled') return false; gone.clear(); out.gone.forEach((k) => gone.add(k)); write(LIST, out); F.add(list); return true;
     })().catch(() => false).finally(() => { busy = null; });

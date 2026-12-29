@@ -11,7 +11,7 @@
 window.DayBook = (function () {
   'use strict';
   const A = window.App, C = window.Charts, F = window.Feeds, N = window.NewsRadar, E = window.ICTEngine, D = window.DemoAccount, { $, $$, esc } = A, put = A.swap, DAY = 864e5;
-  const HANDS = [['you', 'You'], ['bot', 'AI Pilot'], ['plan', 'Daily plan']], WHO = [['all', 'All together'], ...HANDS], NAME = Object.fromEntries(HANDS);
+  const HANDS = [['you', 'You'], ['bot', 'AI Pilot'], ['ict', 'ICT plan'], ['plan', 'Daily plan']], WHO = [['all', 'All together'], ...HANDS], NAME = Object.fromEntries(HANDS);
   const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, tone = (v) => (Math.abs(v) < 0.005 ? '' : v < 0 ? 'down' : 'up'), names = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
 
@@ -27,13 +27,13 @@ window.DayBook = (function () {
 
   /* ============================================================ everything that happened, sorted into days */
   function collect() {
-    const map = new Map(), today = dayNo(F.now()), day = (d) => { let o = map.get(d); if (!o) map.set(d, (o = { v: { you: 0, bot: 0, plan: 0 }, n: { you: 0, bot: 0, plan: 0 }, rows: [], saw: null })); return o; };
+    const map = new Map(), today = dayNo(F.now()), day = (d) => { let o = map.get(d); if (!o) map.set(d, (o = { v: { you: 0, bot: 0, ict: 0, plan: 0 }, n: { you: 0, bot: 0, ict: 0, plan: 0 }, rows: [], saw: null })); return o; };
     const add = (d, who, row) => { const o = day(d); o.rows.push({ who, ...row }); if (row.v != null && !row.open) o.v[who] += row.v; if (row.end) o.n[who]++; }, candle = (t) => Math.min(today, Math.floor(t / DAY));
     /* the demo account */
     const list = A.account.list, x = A.account.stats(), base = x.curve.length ? x.curve[0].v : A.account.balance, placed = new Set();
     for (const t of list) {
       if (t.status === 'WAITING' || t.status === 'CANCELLED') continue; if (t.rule && !D.mine(t)) placed.add(`${A.account.idOf(t)}|${t.rule.way}|${t.rule.d}`); const on = A.account.active(t), end = on ? null : t.closedAt || t.openedAt, go = t.openedAt || end; if (!go) continue;
-      const m = F.market(A.account.idOf(t)), who = D.mine(t) ? 'you' : 'bot', row = { name: m ? m.name : t.symbol || 'Unknown', side: t.side === 'BULL' ? 1 : -1, ref: `demo:${t.id}`, t0: go, t1: end, lots: t.lots, r: A.account.rOf(t) };
+      const m = F.market(A.account.idOf(t)), who = D.mine(t) ? 'you' : t.mode === 'ICT' ? 'ict' : 'bot', row = { name: m ? m.name : t.symbol || 'Unknown', side: t.side === 'BULL' ? 1 : -1, ref: `demo:${t.id}`, t0: go, t1: end, lots: t.lots, r: A.account.rOf(t) };
       if (on) add(dayNo(go), who, { ...row, v: t.pnl || 0, open: true }); else { add(dayNo(end), who, { ...row, v: t.pnl || 0, end: true }); if (dayNo(go) !== dayNo(end)) add(dayNo(go), who, { ...row, went: dayNo(end) }); }
     }
     /* the practice of the AI Pilot. What it also placed on the demo account is counted there and not a second time */
@@ -53,11 +53,11 @@ window.DayBook = (function () {
         if (Math.abs(rest) >= 0.005) add(d, 'plan', { hold: true, v: rest, open }); was = p.e;
       }
     }
-    S.map = map; S.today = today; S.base = base; S.from = Math.min(today, ...map.keys()); return map;
+    S.ict = [...map.values()].some((o) => o.rows.some((y) => y.who === 'ict')); if (S.who === 'ict' && !S.ict) S.who = 'all'; S.map = map; S.today = today; S.base = base; S.from = Math.min(today, ...map.keys()); return map;
   }
   /* one day through the eyes of the chosen hand: result, finished trades, trades that only began, and if something was held */
   function sum(d, who = S.who) {
-    const o = S.map.get(d), l = o ? o.rows.filter((x) => (who === 'all' ? !S.as || x.who !== 'plan' : x.who === who)) : [], hands = who === 'all' ? (S.as ? ['you', 'bot'] : ['you', 'bot', 'plan']) : [who]; return { v: o ? hands.reduce((a, k) => a + o.v[k], 0) : 0, n: o ? hands.reduce((a, k) => a + o.n[k], 0) : 0, open: l.filter((x) => (x.open && !x.hold && !x.step) || x.runs || x.went != null || (x.step && x.side > 0)).length, held: l.some((x) => x.hold), rows: l };
+    const o = S.map.get(d), l = o ? o.rows.filter((x) => (who === 'all' ? !S.as || x.who !== 'plan' : x.who === who)) : [], hands = who === 'all' ? (S.as ? ['you', 'bot', 'ict'] : ['you', 'bot', 'ict', 'plan']) : [who]; return { v: o ? hands.reduce((a, k) => a + o.v[k], 0) : 0, n: o ? hands.reduce((a, k) => a + o.n[k], 0) : 0, open: l.filter((x) => (x.open && !x.hold && !x.step) || x.runs || x.went != null || (x.step && x.side > 0)).length, held: l.some((x) => x.hold), rows: l };
   }
   const known = () => [...((window.Aftermath && window.Aftermath.PAST) || []), ...N.events()], news = (d) => known().filter((e) => e.impact === 'HIGH' && (e.allDay ? E.ny(e.ts).day : dayNo(e.ts)) === d);
   let days = null, stamp = ''; function big() { const s = `${A.set.timezone}|${N.events().length}`; if (days && s === stamp) return days; stamp = s; days = new Set(known().filter((e) => e.impact === 'HIGH' && !e.allDay).map((e) => dayNo(e.ts))); return days; }
@@ -81,7 +81,7 @@ window.DayBook = (function () {
   const since = () => Math.min(ym(S.as && S.who !== 'plan' ? S.own : S.from), ym(S.today));
   function head() {
     const lo = since(); put(q('.db-nav'), `<button type="button" class="tool" data-db="-1" aria-label="Month before"${S.k <= lo ? ' disabled' : ''}>${A.ico('chev')}</button><h3 aria-live="polite">${monthName(S.k)}</h3><button type="button" class="tool" data-db="1" aria-label="Next month"${S.k >= last() ? ' disabled' : ''}>${A.ico('chev')}</button>${S.k !== ym(S.today) || S.d !== S.today ? '<button type="button" class="btn small line" data-db="0">Today</button>' : ''}`);
-    const B = window.Playbook; put(q('.db-who'), WHO.map(([k, n]) => { const m = month(k), as = k === 'plan' && S.as, off = k === 'plan' && B && !B.my.start && !as; return `<button type="button" data-who="${k}" aria-pressed="${k === S.who}"><span>${n}</span><b>${off ? '<em>Not started</em>' : m.seen || Math.abs(m.v) >= 0.005 ? tight(m.v) : '–'}${as ? '<i>as if followed</i>' : m.n && !off ? `<i>${many(m.n, 'trade')}</i>` : ''}</b></button>`; }).join(''));
+    const B = window.Playbook; q('.db-who').classList.toggle('five', S.ict); put(q('.db-who'), WHO.filter(([k]) => k !== 'ict' || S.ict).map(([k, n]) => { const m = month(k), as = k === 'plan' && S.as, off = k === 'plan' && B && !B.my.start && !as; return `<button type="button" data-who="${k}" aria-pressed="${k === S.who}"><span>${n}</span><b>${off ? '<em>Not started</em>' : m.seen || Math.abs(m.v) >= 0.005 ? tight(m.v) : '–'}${as ? '<i>as if followed</i>' : m.n && !off ? `<i>${many(m.n, 'trade')}</i>` : ''}</b></button>`; }).join(''));
   }
   function grid() {
     const w = weeks(); let top = S.base * 0.004; for (const a of w) for (let d = a; d < a + 7; d++) top = Math.max(top, Math.abs(sum(d).v));
@@ -100,8 +100,8 @@ window.DayBook = (function () {
     return line(b, `${who}${x.open ? `Opened at ${A.time(x.t0)}, ${rr} now.` : x.went != null ? `Opened at ${A.time(x.t0)}, ended on ${short(x.went)}.` : `${time(x.t0, d)} to ${A.time(x.t1)}, ${rr}.`}${x.lots ? ` ${x.lots.toFixed(2)} lots.` : ''}`, x.went != null ? '' : res(x.v, x.open), x.ref);
   }
   function said(d) {
-    const o = S.map.get(d), s = o && o.saw, L = window.Pilot, out = []; if (S.who === 'you' || S.who === 'plan') return out;
-    if (s) { const t = (s.took || []).map(([id]) => L.nameOf(id)); out.push(['pilot', `The AI Pilot read ${many(s.k, 'market')} and found ${s.i ? many(s.i, 'idea') : 'no idea'}. ${t.length ? `It took ${esc(names([...new Set(t)]))}.` : s.i ? 'None was good enough, so it waited.' : 'So it waited.'}`]); }
+    const o = S.map.get(d), s = o && o.saw, L = window.Pilot, out = []; if (['you', 'plan', 'ict'].includes(S.who)) return out;
+    if (s) { const t = (s.took || []).map(([id]) => L.nameOf(id)); out.push(['pilot', `The AI Pilot read ${many(s.k, 'market')} and found ${s.i ? many(s.i, 'idea') : 'no idea'}. ${t.length ? `It took ${esc(names([...new Set(t)]))}.` : !s.i ? 'So it waited.' : !s.no ? 'It took none.' : L.wanted(s.no.map((x) => ({ no: x[2] }))) || (s.no.some((x) => x[2] === 'watch') ? 'It only watched, so it took none.' : 'None was good enough, so it waited.')}`]); }
     else if (d === S.today && L && !L.busy && P5(d)) out.push(['pilot', 'The AI Pilot has not studied this day yet. It reads the markets once a day, after the daily close.']); return out;
   }
   const P5 = (d) => wd(d) < 5 && !closed(d);
@@ -113,7 +113,7 @@ window.DayBook = (function () {
     const B = window.Playbook, r0 = B && B.my.start ? dayNo(B.my.start) : Infinity; if ((S.who === 'plan' || S.who === 'all') && d <= S.today && P5(d) && !x.rows.some((y) => y.who === 'plan')) { if (d >= r0) { if (d < S.today) notes.push(['playbook', 'The daily plan waited in cash.']); } else if (S.who === 'plan' && !S.as) notes.push(['playbook', r0 === Infinity ? 'The demo of the daily plan has not started. You start it in the <a href="#playbook">Daily Playbook</a>.' : 'The demo of the daily plan began later.']); }
     put(q('.db-day'), `<p class="db-date">${long(d)}${d === S.today ? '<i>Today</i>' : ''}</p><p class="db-sum ${has ? tone(x.v) : 'none'}">${has ? A.usd(x.v, true) : d > S.today ? 'To come' : live ? 'Open' : 'No trade'}</p><p class="dim">${d > S.today ? (ev.length ? 'Know the big news before it comes.' : shut || wd(d) > 4 ? 'A day of rest.' : 'No big news on this day.') : [x.n ? `${many(x.n, 'trade')} ended` : '', live ? `${live} still open` : '', x.rows.filter((y) => y.went != null).length ? `${x.rows.filter((y) => y.went != null).length} opened for later` : ''].filter(Boolean).join(', ') || (d === S.today ? 'Nothing has ended yet.' : 'Nothing ended on this day.')}</p>${rows.length ? `<ul class="db-list num">${rows.slice(0, 40).map((y) => rowOf(y, d)).join('')}</ul>${rows.length > 40 ? `<p class="dim">And ${rows.length - 40} more. The Trade Ledger lists every trade.</p>` : ''}` : ''}${notes.length || ev.length ? `<ul class="db-note">${notes.map(([i, s]) => `<li>${A.ico(i)}<span>${s}</span></li>`).join('')}${ev.map((e) => { const s = `<b>${A.time(e.ts)}</b> ${esc(e.title)}`, did = window.Aftermath && window.Aftermath.has(e.ts); return `<li class="ev">${A.ico('wire')}${did ? `<button type="button" data-news="${e.ts}" title="What it did">${s}</button>` : `<span>${s}</span>`}</li>`; }).join('')}</ul>` : ''}`);
   }
-  function paint() { if (!host) return; const was = S.today; collect(); if (!S.chose) S.who = S.as && ![...S.map.values()].some((o) => o.n.you || o.n.bot) ? 'plan' : 'all'; if (S.k == null || (S.d === was && S.today !== was)) { S.d = S.today; S.k = ym(S.today); } head(); grid(); side(); put(q('#ldDn'), `days in ${{ 'America/New_York': 'New York', 'Asia/Dhaka': 'Dhaka', 'Europe/London': 'London', 'America/Chicago': 'Chicago', 'Asia/Dubai': 'Dubai', 'Asia/Tokyo': 'Tokyo', UTC: 'UTC', local: 'your own' }[A.set.timezone] || 'New York'} time`); }
+  function paint() { if (!host) return; const was = S.today; collect(); if (!S.chose) S.who = S.as && ![...S.map.values()].some((o) => o.n.you || o.n.bot || o.n.ict) ? 'plan' : 'all'; if (S.k == null || (S.d === was && S.today !== was)) { S.d = S.today; S.k = ym(S.today); } head(); grid(); side(); put(q('#ldDn'), `days in ${{ 'America/New_York': 'New York', 'Asia/Dhaka': 'Dhaka', 'Europe/London': 'London', 'America/Chicago': 'Chicago', 'Asia/Dubai': 'Dubai', 'Asia/Tokyo': 'Tokyo', UTC: 'UTC', local: 'your own' }[A.set.timezone] || 'New York'} time`); }
   /* go to a day, and to its month when it lies in another one. Only days inside the calendar */
   function go(d, focus) { const lo = first(since()), hi = first(last() + 1) - 1; S.d = A.clamp(d, lo, hi); S.k = ym(S.d); head(); grid(); side(); if (focus) { const b = q(`[data-day="${S.d}"]:not(.out)`); if (b) b.focus({ preventScroll: false }); } }
   /* another month opens on its last day with a trade, this month on today */

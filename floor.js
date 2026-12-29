@@ -27,7 +27,7 @@ window.Floor = (function () {
     const tc = A.context(t), g = v.signal; if (!tc.open) return { word: 'Closed.', why: `${tc.block ? A.inNY(tc.block.text) : 'Market closed'}. Good time to study.`, tone: 'off', tc };
     if (live.state === 'still') return { word: 'No trading now.', why: halted(t, tc), tone: 'off', tc };
     if (g) { const buy = g.side === 'BULL', p = A.price(g.entry); return { word: g.st === 'FILLED' ? (buy ? 'Buy is running.' : 'Sell is running.') : buy ? 'Buy setup.' : 'Sell setup.', why: g.st === 'FILLED' ? `Study signal, filled at ${p}. Stop ${A.price((g.trade && g.trade.sl) || g.sl)}, target ${A.price(g.tp1)}.` : `Study signal, ${g.score} of 100. It waits for ${p}.`, tone: buy ? 'up' : 'down', tc, g }; }
-    if (tc.block) return { word: 'Stand aside.', why: `${A.inNY(tc.block.text)}.`, tone: 'off', tc };
+    if (tc.block) { const I = window.ICTPlan, own = I && I.on && I.ready && m.id === I.ID && I.state(t).list.some((x) => x.st !== 'DONE'); return { word: 'Stand aside.', why: `${A.inNY(tc.block.text)}.${own ? ' Only the ICT plan does not wait for it.' : ''}`, tone: 'off', tc }; }
     return { word: 'Wait.', why: over(v) ? AGAIN : `${A.inNY(v.ev.why || 'Conditions are building')}.`, tone: 'mid', tc };
   }
 
@@ -38,18 +38,18 @@ window.Floor = (function () {
   const tie = (s) => s.replace(/\d+ (?:h|min)\b(?: \d+ min\b)?/g, (x) => x.replace(/ /g, '\u00a0'));
   function hour(t = F.now()) {
     const tc = A.context(t), next = soonest(E.SESSIONS.filter((x) => x.kind === 'prime'), t), wait = next ? `${next.q.id === 'london' ? 'The London killzone' : next.q.name} starts in ${A.span(next.at - t)}.` : '';
-    if (tc.weekend) return { head: live.m.kind === 'crypto' ? 'It is the weekend.' : 'The markets are closed.', left: live.m.kind === 'crypto' ? 'Crypto trades on, the lessons rest. Good time to study.' : 'Good time to study. They open on Sunday evening.', tc };
+    if (tc.weekend) return { head: live.m.kind === 'crypto' ? 'It is the weekend.' : 'The markets are closed.', left: live.m.kind === 'crypto' ? 'Crypto trades on, the lessons rest. Good time to study.' : 'Good time to study. They open on Sunday evening, New York time.', tc };
     if (tc.news && tc.news.id === 'holiday') return { head: 'A market holiday.', left: `${tc.news.event.title}. ${live.m.kind === 'crypto' ? 'Crypto trades on, the lessons rest.' : 'Good time to study.'}`, tc };
     if (early(tc)) return { head: 'An early close.', left: `US markets closed early today. ${live.m.kind === 'crypto' ? 'Crypto trades on, the lessons rest.' : 'Good time to study.'}`, tc };
     if (live.state === 'still' && live.m.kind !== 'crypto') return { head: 'The market rests.', left: 'No new prices at this hour. Good time to study.', tc };
-    if (tc.prime) return { head: HEAD[tc.session.id], left: `${A.span(tc.minsLeft * MIN)} left in this killzone.`, tc }; return { head: HEAD[tc.session.id], left: wait, tc };
+    if (tc.prime) return { head: HEAD[tc.session.id], left: `${A.span((endOf(tc) - tc.ny.mins) * MIN)} left in this killzone.`, tc }; return { head: HEAD[tc.session.id], left: wait, tc };
   }
 
   /* ============================================================ the setup check: seven rules, a thin ring for each. A small check closes it when the rule is met */
-  const WORDS = { bias: ['Agrees', 'Against', 'Unclear'], raid: ['Swept', 'Not yet', 'Not yet'], shift: ['Shifted', 'Not yet', 'Not yet'], zone: ['Open', 'Not yet', 'Not yet'], price: ['Good', 'Wrong side', 'Unknown'], time: ['Yes', 'No', 'Quiet'], path: ['Clear', 'Blocked', 'Not yet'], extra: ['Bonus', '–', 'None'] };
+  const WORDS = { bias: ['Agrees', 'Against', 'Unclear'], raid: ['Swept', 'Not yet', 'Not yet'], shift: ['Shifted', 'Not yet', 'Not yet'], zone: ['Open', 'Not yet', 'Not yet'], price: ['Good', 'Wrong side', 'Unknown'], time: ['Yes', 'No', 'Quiet'], path: ['Clear', 'None', 'Not yet'], extra: ['Bonus', '–', 'None'] };
   const SOFT = new Set(['raid', 'shift', 'zone']);
   /* a signal needs six rules. The seventh, a cheap or expensive price, only gives points, so say it when it was missing */
-  const rulesOf = (g, at) => (!g.miss ? 'All needed rules met.' : !g.miss.length ? `All seven rules met${at}.` : `${7 - g.miss.length} of 7 rules met${at}${g.miss.includes('price') ? `: the price was in the ${g.side === 'BULL' ? 'expensive' : 'cheap'} half of the range` : ''}.`);
+  const rulesOf = (g, at) => (!g.miss ? 'All needed rules met.' : !g.miss.length ? `All seven rules met${at}.` : `${7 - g.miss.length} of 7 rules met${at}${g.miss.includes('price') ? `: the price was in the ${g.side === 'BULL' ? 'expensive' : 'cheap'} half of the move` : ''}.`);
   /* the points a rule brought. Signals from before this was built have none */
   const points = (x) => (x.pts ? `${x.pts > 0 ? '+' : '−'}${Math.abs(x.pts)}` : '');
   /* the model has a name once the sweep and the entry gap are there. The plain one also needs its shift */
@@ -72,7 +72,7 @@ window.Floor = (function () {
       const say = x === next && cls !== 'no' ? 'Next' : '', pt = points(x), d = x.detail === '–' || !x.detail ? '' : x.id === 'time' ? (record && !own ? timeRow(v, x.detail, now) : old + A.inNY(x.detail)) : x.detail;
       return `<li class="${cls}${x === next ? ' next' : ''}" style="--i:${i}">${A.ring(cls)}<b>${esc(x.name)}</b>${cls === 'no' ? '' : `<em${say ? '' : ' class="sr"'}>${esc(say || w)}${say && pt ? `<i class="pt num">, ${pt}</i>` : ''}</em>`}${pt && !say ? `<em class="pt num${x.pts < 0 ? ' less' : ''}">${pt}</em>` : ''}${d || cls === 'no' ? `<span>${cls === 'no' ? `<i>${esc(w)}${d ? '.' : ''}</i> ` : ''}${esc(d && d[0].toUpperCase() + d.slice(1))}</span>` : ''}</li>`;
     }).join('');
-    const extra = set.find((x) => x.id === 'extra' && x.ok === true), more = (extra ? `<li class="plus">${A.ring('plus')}<b>${esc(extra.name)}</b><em${points(extra) ? ' class="pt num"' : ''}>${points(extra) || 'Bonus'}</em><span>${esc(extra.detail[0].toUpperCase() + extra.detail.slice(1))}</span></li>` : '') + (!own && ev.chop ? `<li class="no">${A.ring('no')}<b>Both sides are raided</b><em class="pt num less">−36</em></li>` : '');
+    const extra = set.find((x) => x.id === 'extra' && x.ok === true), more = (extra ? `<li class="plus">${A.ring('plus')}<b>${esc(extra.name)}</b><em${points(extra) ? ' class="pt num"' : ''}>${points(extra) || 'Bonus'}</em><span>${esc(extra.detail[0].toUpperCase() + extra.detail.slice(1))}</span></li>` : '') + (!own && (ev.chop || ev.both) ? `<li class="no">${A.ring('no')}<b>${ev.chop ? 'Both sides are raided' : 'Both sides can be argued'}</b><em class="pt num less">−36</em></li>` : '');
     const p = (q) => A.price(ev.s * q), cell = (name, val, cls = '') => `<div class="${cls}"><span>${name}</span><b>${val}</b></div>`, n = g && g.miss ? 7 - g.miss.length : g ? 7 : done;
     const show = g ? [g.entry, g.sl, g.tp1, g.tp2].map((q) => A.price(q)) : ev.entry != null ? [p(ev.entry), p(ev.stop), p(ev.tp1), p(ev.tp2)] : null;
     return `<div class="chk${ev.ready || g ? ' ready' : ''}${pinned ? ' pts' : ''}"><div class="chk-top"><div><b>${g ? (g.st === 'FILLED' ? `${buy ? 'Buy' : 'Sell'} signal is running` : `${buy ? 'Buy' : 'Sell'} signal`) : `Watching the ${buy ? 'buy' : 'sell'} side`}</b><span>${g ? `${rulesOf(g, came)}` : record && live.state === 'still' ? 'No new prices right now. The rules go on with the next candle.' : record && live.second ? 'The main price source is slow. Wait for its candles.' : record && over(v, now) ? AGAIN : ev.why ? `${esc(A.inNY(record ? byNow(v, ev.why, now) : ev.why))}.` : 'The rules are checked at every closed candle.'}</span></div><b class="chk-n num">${n}<small> of 7</small></b></div>${scoreLine(g ? g.score : ev.score, g ? (own && own.need) || A.rules.minScore : ev.need, g ? own && own.held : ev.held, set, modelOf(g, ev))}
@@ -87,17 +87,17 @@ window.Floor = (function () {
   }
   /* ICT leaves crypto out of the lessons, so every place that shows these rules on a crypto market says it */
   const heed = (m, tf) => {
-    const own = m.id === 'PAXGUSDT' ? ['This is a gold token.', 'It follows gold, but it trades day and night on a crypto exchange. ICT’s hours were made for futures.'] : m.kind === 'crypto' && m.group === 'share' ? ['This is a token, not the share.', 'It trades day and night on a crypto exchange and can drift away from the real price.'] : m.kind === 'crypto' ? ['Crypto is outside the lessons.', 'ICT does not trade it and never tested these ideas on it.'] : m.kind === 'stock' ? ['A single share is outside the lessons.', 'ICT made these ideas for index futures and currencies.'] : null;
-    const ours = !m.tested ? 'We did not test this market either.' : tf && !TESTED.includes(tf) ? `We did not test the ${A.tfName(tf)} chart.` : ''; return own ? [own[0], `${own[1]}${ours ? ` ${ours}` : ''}`] : ours ? ['Practice only.', !m.tested ? 'The rules are the same, but we never tested them on this market.' : ours] : null;
-  }, TESTED = ['5m', '15m', '1h'];
+    const own = m.id === 'XAU/USD' ? ['Gold is mostly left alone in the lessons.', 'News drives it, and no complete ICT trade on gold passed our test with 17 years of prices.'] : m.id === 'PAXGUSDT' ? ['This is a gold token.', 'It follows gold, but it trades day and night on a crypto exchange. ICT’s hours were made for futures.'] : m.kind === 'crypto' && m.group === 'share' ? ['This is a token, not the share.', 'It trades day and night on a crypto exchange and can drift away from the real price.'] : m.kind === 'crypto' ? ['Crypto is outside the lessons.', 'ICT does not trade it. A try on paper in 2020 went badly.'] : m.kind === 'stock' ? ['A single share is outside the lessons.', 'ICT made these ideas for index futures and currencies.'] : null;
+    const did = ((window.PROOF_DATA && window.PROOF_DATA.signals) || []).filter((x) => x.id === m.id).map((x) => x.tf), ours = !did.length ? 'We did not test the setups on this market either.' : tf && !did.includes(tf) ? `We did not test the ${A.tfName(tf)} chart.` : ''; return own ? [own[0], `${own[1]}${ours ? ` ${ours}` : ''}`] : ours ? ['Practice only.', !did.length ? 'The rules are the same, but we never tested them on this market.' : ours] : null;
+  };
 
   /* the weeks the lessons stay away from. How much less a day moved in Christmas week, middle value of the days since that year */
   const QUIET = { QQQ: [28, 2000], SPY: [33, 2000], 'XAU/USD': [14, 2000], PAXGUSDT: [14, 2000], 'EUR/USD': [20, 2004], 'GBP/USD': [11, 2004], BTCUSDT: [15, 2014], ETHUSDT: [22, 2018] };
   function season(t, m) {
     const x = E.season(t); if (!x) return null; const q = QUIET[m.id], until = A.date(E.nyAt(x.until, 720));
-    return x.id === 'xmas' ? { ...x, brief: 'Christmas week: the lessons do not trade now', text: `until ${until}. The lessons do not trade now${q ? `, and since ${q[1]} a day of this week moved ${q[0]}% less than normal` : ''}`, end: until }
-      : x.id === 'january' ? { ...x, brief: 'First weeks of January: the lessons still wait', text: `until ${until}. The lessons still wait, but in our numbers prices moved as always`, end: until }
-      : { ...x, brief: 'The lessons start the year small, until the middle of February', text: `until ${until}. The lessons trade small now, but in our numbers prices moved as always`, end: until };
+    return x.id === 'xmas' ? { ...x, brief: 'Christmas week: the lessons do not trade now', text: `until ${until}. The lessons do not trade now${q ? `, and since ${q[1]} a day of this week moved ${q[0]}% less than normal` : ''}${window.ICTPlan && window.ICTPlan.on ? '. The ICT plan rests as well' : ''}`, end: until }
+      : x.id === 'january' ? { ...x, brief: 'January: the lessons take no real trade', text: `until ${until}. The lessons take no real trade now. In our test setups lost twice as much in January as in the other months${window.ICTPlan && window.ICTPlan.on ? `. The ICT plan goes on, its ${window.ICTPlan.EXAM.january.n} trades in this month were no worse` : ''}`, end: until }
+      : { ...x, brief: 'The lessons start small, until the middle of February', text: `until ${until}. The lessons start small now, but in our numbers prices moved as always`, end: until };
   }
 
   /* ============================================================ the week: a pane for every day from its low to its high, inside it where price was in every two hours */
@@ -112,7 +112,7 @@ window.Floor = (function () {
   };
   function weekWords(w) {
     const [name, what] = w.id !== 'none' ? WEEK[w.id] : !w.today && !w.over ? ['Monday sets the range', 'One day has no shape yet. ICT waits for Tuesday or Wednesday to make the high or the low.'] : [w.over ? 'A week without a name' : 'No shape yet', `${w.over ? 'No' : 'So far no'} side of the week was raided and given back.`];
-    return [name, `${what}${w.over ? ` The week ended ${w.px >= w.open ? 'higher' : 'lower'} than it opened.` : w.side ? ` ICT then looks for ${w.side > 0 ? 'higher' : 'lower'} prices until the week ends.` : ''}`];
+    return [name, `${what}${w.over ? ` The week ended ${w.px >= w.open ? 'higher' : 'lower'} than it opened.` : w.side ? ` ICT then looks for ${w.side > 0 ? 'higher' : 'lower'} prices until Thursday, and for a small way back after that.` : ''}`];
   }
   /* how often a high or low made on this day was still there when the week ended. [weeks, percent, percent with the same days in a random order] */
   function weekOdds(w, id, side) {
@@ -145,22 +145,24 @@ window.Floor = (function () {
   /* the honest record of these signals, for this market when there is enough of it */
   const tested = () => { const S = (window.PROOF_DATA && window.PROOF_DATA.signals) || [], n = S.reduce((a, x) => a + x.n, 0); return { S, n, avg: S.reduce((a, x) => a + x.n * x.avg, 0) / (n || 1) }; };
   function past() {
-    const { S, avg } = tested(), here = S.filter((x) => x.id === live.id && x.tf === live.tf && x.n >= 30)[0], r = (x) => `${x < 0 ? 'lost' : 'made'} ${Math.abs(x).toFixed(2)}R a trade`;
-    return `<b>Study signal.</b> The score shows how well the rules fit, not the chance to win: in 3,486 past setups, high scores won no more often than low ones. After fees these setups ${r(avg)}${here ? `; ${esc(here.name)} ${here.tf} ${r(here.avg)} over ${here.n} trades` : ''}. The <a href="#playbook">Daily Playbook</a> is the main guide.`;
+    const { S, n, avg } = tested(), here = S.filter((x) => x.id === live.id && x.tf === live.tf && x.n >= 30)[0], r = (x) => `${x < 0 ? 'lost' : 'made'} ${Math.abs(x).toFixed(2)}R a trade`;
+    return `<b>Study signal.</b> The score shows how well the rules fit, not the chance to win: in 6,418 past setups, high scores won no more often than low ones. After fees our ${n.toLocaleString('en-US')} test signals ${r(avg)}${here ? `; ${esc(here.name)} ${here.tf} ${r(here.avg)} over ${here.n} trades` : ''}. The <a href="#playbook">Daily Playbook</a> is the main guide.`;
   }
 
   /* ============================================================ on the clock */
   const ends = (l) => new Map(l.filter((e) => e.code === 'EARLY').map((e) => { const p = E.ny(e.ts); return [p.day, p.mins]; })); /* day: minute of its early close */
-  function ahead(mins, t) { const p = E.ny(t), l = N.forMarket(live.id), off = new Set(l.filter((e) => e.allDay).map((e) => E.ny(e.ts + DAY / 2).day)), end = ends(l); for (let d = p.day; d < p.day + 7; d++) { const wd = (((d + 4) % 7) + 7) % 7; if (wd < 1 || wd > 5 || off.has(d) || mins >= (end.get(d) ?? 1e4)) continue; /* no killzone on a market holiday, or after an early close */ const x = E.nyAt(d, mins); if (x > t) return x; } return null; }
+  const onDay = (d, f) => N.forMarket(live.id).some((e) => E.ny(e.ts).day === d && f(e)), fxHours = () => live.m.kind === 'fx' && A.rules.killzoneOnly; /* currencies: the morning ends at 10:00 without a big 10:00 number, the afternoon only counts on a Fed day */
+  const endOf = (tc) => (fxHours() && tc.session.id === 'nyam' && tc.ny.mins < 600 && !onDay(tc.ny.day, (e) => e.impact === 'HIGH' && E.ny(e.ts).mins === 600) ? 600 : tc.session.to);
+  function ahead(mins, t) { const p = E.ny(t), l = N.forMarket(live.id), off = new Set(l.filter((e) => e.allDay).map((e) => E.ny(e.ts + DAY / 2).day)), end = ends(l); for (let d = p.day; d < p.day + 7; d++) { const wd = (((d + 4) % 7) + 7) % 7; if (wd < 1 || wd > 5 || off.has(d) || mins >= (end.get(d) ?? 1e4) || (fxHours() && ((mins >= 600 && mins < 690 && !onDay(d, (e) => e.impact === 'HIGH' && E.ny(e.ts).mins === 600)) || (mins >= 810 && mins < 960 && !onDay(d, (e) => e.code === 'FOMC'))))) continue; /* no killzone on a market holiday, or after an early close */ const x = E.nyAt(d, mins); if (x > t) return x; } return null; }
   const soonest = (list, t) => list.map((q) => ({ q, at: ahead(q.from, t) })).filter((x) => x.at).sort((a, b) => a.at - b.at)[0];
   function clock(t = F.now()) {
     const tc = A.context(t), out = [], near = (list) => soonest(list, t);
     const when = (x) => (x - t < 12 * 36e5 ? A.time(x) : x - t < 6 * DAY ? A.full(x).slice(0, 3) : A.date(x)), inT = (x) => `in ${A.span(x - t)}`;
     const stop = N.forMarket(live.id).find((e) => e.code === 'EARLY' && e.ts > t && e.ts - t < DAY); if (stop) out.push({ at: stop.ts, t: when(stop.ts), b: 'US markets close early', s: inT(stop.ts), news: true });
-    if (tc.open && !tc.weekend && !(tc.news && /^(holiday|early)$/.test(tc.news.id)) && A.trades(live.id)) { const left = Math.min(tc.minsLeft, stop ? Math.ceil((stop.ts - t) / MIN) : 1e9), cut = tc.minsLeft - left; out.push({ at: 0, t: A.span(left * MIN).replace(' min', 'm').replace(' h', 'h'), b: tc.session.name, s: `now, until ${A.time(E.nyAt(tc.ny.day, tc.session.to) - cut * MIN)}${tc.macro ? '. Macro is on' : ''}`, big: true, part: 1 - left / (tc.session.to - tc.session.from - cut) }); }
+    if (tc.open && !tc.weekend && !(tc.news && /^(holiday|early)$/.test(tc.news.id)) && A.trades(live.id)) { const left = Math.min(endOf(tc) - tc.ny.mins, stop ? Math.ceil((stop.ts - t) / MIN) : 1e9), cut = tc.minsLeft - left; out.push({ at: 0, t: A.span(left * MIN).replace(' min', 'm').replace(' h', 'h'), b: tc.session.name, s: `now, until ${A.time(E.nyAt(tc.ny.day, tc.session.to) - cut * MIN)}${tc.macro ? '. Macro is on' : ''}`, big: true, part: 1 - left / (tc.session.to - tc.session.from - cut) }); }
     const sn = season(t, live.m); if (sn) out.push({ at: 0.5, t: sn.end, b: sn.name, s: sn.text });
     const kz = near(E.SESSIONS.filter((x) => x.kind === 'prime')); if (kz) out.push({ at: kz.at, t: when(kz.at), b: kz.q.name, s: `opens ${inT(kz.at)}` });
-    const sb = near(E.SILVER); if (sb) out.push({ at: sb.at, t: when(sb.at), b: 'Silver Bullet hour', s: inT(sb.at) }); const mc = near(E.MACROS); if (mc && mc.at - t < 12 * 36e5) out.push({ at: mc.at, t: when(mc.at), b: 'Macro', s: `${inT(mc.at)}, 20 minutes` });
+    const sb = near(E.SILVER); if (sb) out.push({ at: sb.at, t: when(sb.at), b: 'Silver Bullet hour', s: inT(sb.at) }); const mc = near(E.MACROS); if (mc && mc.at - t < 12 * 36e5) out.push({ at: mc.at, t: when(mc.at), b: 'Macro', s: `${inT(mc.at)}, ${mc.q.to - mc.q.from} minutes` });
     for (const e of N.upcoming({ med: false, marketId: live.id, count: 2 })) out.push({ at: e.allDay ? Math.max(1, e.ts) : e.ts, t: e.allDay ? new Date(e.ts + DAY / 2).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' }) : when(e.ts), b: e.title, s: e.allDay ? 'market holiday' : `big news, ${e.ts - t < DAY / 2 ? N.countdown(e.ts, t) : A.full(e.ts)}`, news: true });
     return out.sort((a, b) => a.at - b.at).slice(0, 6);
   }

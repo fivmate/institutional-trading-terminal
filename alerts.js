@@ -17,7 +17,7 @@ window.Alerts = (function () {
   const KINDS = [
     ['news', 'Big news', 'The jobs report, inflation, the Fed and the rest of the news list.', 1, 1],
     ['bot', 'The AI Pilot enters or leaves a trade', 'In its practice, and on the demo account while the terminal is open.', 1, 1],
-    ['plan', 'A step of your daily plan', 'Buy or sell now, for the day plan and the night plan.', 1, 1],
+    ['plan', 'A step of your daily plan', 'Buy or sell now, for the day plan, the night plan and the ICT plan.', 1, 1],
     ['day', 'The day in one message', 'What the plan says, and the big news of the day.', 0, 1],
     ['own', 'Your own demo orders', 'An order is filled, a target or a stop is reached.', 1, 1, 1],
     ['signal', 'Study signals of the open chart', 'They lost a little in our tests, so this is off at first.', 0, 0, 1],
@@ -65,9 +65,9 @@ window.Alerts = (function () {
   function tell(m) {
     const ks = m.ks || [], t = F.now(); if (!A.lead || (ks.length && ks.every((k) => memo.sent[k]))) return false; const [a, b] = prefs.on[m.kind] || [0, 0], quiet = hush(t), here = looking(), x = { t, kind: m.kind, title: m.title, text: m.text, pc: 0, ph: 0 };
     if (a && !m.seen && (here || (!document.hidden && !pcOn()))) x.pc = card(m, quiet) ? 1 : 0; if (a && pcOn() && (prefs.pcWhen === 'always' || !here)) x.pc = show(m, quiet) ? 1 : x.pc;
-    if (b && L.main && (prefs.phoneWhen === 'always' || gone())) { x.ph = 2; L.send(m, (why) => { x.ph = why ? 3 : 1; x.why = why; keep(); paint(); }); }
+    if (b && L.main && (prefs.phoneWhen === 'always' || gone())) { x.ph = 2; for (const q of m.each || [m]) L.send(q, (why) => { x.ph = why ? 3 : 1; x.why = why; keep(); paint(); }); }
     if (!(x.pc || x.ph || m.seen)) { if (a && (m.kind === 'bot' || m.kind === 'wild')) missed.push({ m, end: t + (m.kind === 'bot' ? DAY : HOUR / 2) }); return false; } /* nobody has seen it: the news and the day come again in the next minute, with the right words */
-    for (const k of ks) memo.sent[k] = t; const l = Object.entries(memo.sent); if (l.length > 260) memo.sent = Object.fromEntries(l.sort((p, q) => q[1] - p[1]).slice(0, 170)); if ((x.pc || (m.seen && here)) && b && prefs.phoneWhen === 'away') L.shown(ks);
+    for (const k of ks) memo.sent[k] = t; const l = Object.entries(memo.sent); if (l.length > 260) memo.sent = Object.fromEntries(l.sort((p, q) => q[1] - p[1]).slice(0, 170)); if (!x.ph && (x.pc || (m.seen && here)) && b && prefs.phoneWhen === 'away') L.shown(ks); /* never both in one moment: Google takes them in any order */
     if (x.pc || x.ph) { memo.log.unshift(x); memo.log.length = Math.min(memo.log.length, 40); } keep(); paint(); return !!(x.pc || x.ph);
   }
 
@@ -75,22 +75,22 @@ window.Alerts = (function () {
   function news(t) { const k = W.marks(prefs); if (!k.length) return; for (const g of W.groups(t + 3e4, t + k[0] * MIN + 3e4, prefs)) { const m = W.newsDue(g.ts, k, t); if (m != null) tell(W.newsMail(g, Math.max(1, Math.round((g.ts - t) / MIN)), m)); } }
 
   /* does this tab tell this news itself, at the times you chose? Then the page does not say it a second time */
-  const covers = (e) => A.lead && !!prefs.on.news[0] && W.listen(e.ts, e.ts + 1, prefs).some((x) => x.id === e.id);
+  const covers = (e) => !prefs.on.news[0] || W.listen(e.ts, e.ts + 1, prefs).some((x) => x.id === e.id);
 
   /* ============================================================ the AI Pilot and your own orders on the demo account */
-  A.on('trade', ({ type, trade: t, late }) => { if (late && Date.now() - born < 2 * MIN) return; /* the page was closed when it happened, and now you look at it */ const m = W.trade(type, t, D.mine(t), Date.now() - hand < 4000); if (m) tell({ ...m, seen: true }); });
+  A.on('trade', ({ type, trade: t, late }) => { if (late && Date.now() - born < 2 * MIN) return; /* the page was closed when it happened, and now you look at it */ const on = prefs.on; if (t.mode === 'ICT' && type === 'open' && [0, 1].every((i) => on.plan[i] || !on.bot[i])) return; const m = W.trade(type, t, D.mine(t), Date.now() - hand < 4000); if (m) tell({ ...m, seen: true }); });
   /* its practice lives on day candles: what is new since the last look? A trade that it also placed on the demo account was told above */
   function pilot() {
-    const Q = window.Pilot, Z = Q && Q.S; if (!A.lead || !Z || Q.busy) return; const done = Z.done.slice(-60), ins = [...Z.live, ...done].filter((q) => q.t && q.en), outs = [...Z.live, ...done].filter((q) => q.x != null);
+    const Q = window.Pilot, Z = Q && Q.S; if (!A.lead || !Z || Q.busy || !Q.view) return; const done = Z.done.slice(-60), ins = [...Z.live, ...done].filter((q) => q.t && q.en), outs = [...Z.live, ...done].filter((q) => q.x != null);
     if (!Array.isArray(memo.in) || !Array.isArray(memo.out)) { memo.in = ins.map(W.code); memo.out = outs.map(W.code); keep(); return; }
     const t = F.now(), trades = A.bot.level === 'trade', a = [], b = []; for (const q of ins) { const k = W.code(q); if (memo.in.includes(k) || (trades && !q.demo && q.x == null && !/far|pause/.test(q.hold || ''))) continue; memo.in.push(k); if (q.demo !== 'in' && t - q.t < 36 * HOUR) a.push(q); }
     for (const q of outs) { const k = W.code(q); if (memo.out.includes(k)) continue; memo.out.push(k); if (q.demo !== 'in' && t - (q.end || 0) < 48 * HOUR) b.push(q); } if (memo.in.length > 260) memo.in = memo.in.slice(-160); if (memo.out.length > 260) memo.out = memo.out.slice(-160); keep();
-    if (a.length) tell(W.pilotIn(a)); if (b.length) { const x = A.account.stats(); tell(W.pilotOut(b, x.curve.length ? x.curve[0].v : A.account.balance)); }
+    /* one card here, but a letter for every trade: the helper drops only those that it has told itself */ const each = (f, l) => ({ ...f(l), each: l.map((q) => f([q])) }); if (a.length) tell(each(W.pilotIn, a)); if (b.length) { const x = A.account.stats(), base = x.curve.length ? x.curve[0].v : A.account.balance; tell(each((l) => W.pilotOut(l, base), b)); }
   }
   A.on('mind', (what) => { if (what !== 'busy' && what !== 'price' && what !== 'failed') setTimeout(() => { pilot(); L.practice(); }, 1500); });
 
   /* ============================================================ the plan, the signals, the sudden moves */
-  A.on('plan-due', (l, v) => { for (const k of ['night', 'day']) { const x = l.filter((s) => s.kind === k); if (x.length) tell({ ...W.plan(x, v), seen: true }); } });
+  A.on('plan-due', (l, v) => { for (const k of ['night', 'day']) { const x = l.filter((s) => (s.kind === 'note' ? 'day' : s.kind) === k); if (x.length) tell({ ...W.plan(x, v), seen: true }); } const i = l.filter((s) => s.kind === 'ict'); if (i.length) tell({ ...W.ict(i), until: i[0].g ? (i[0].head ? i[0].g.t + window.ICTPlan.LATE : i[0].g.out + 36e5) : undefined, seen: true }); });
   A.on('signal', (x) => { if (x.type !== 'armed') return; const g = x.signal, l = A.live; if (F.now() - g.time > 3 * l.ms) return; tell({ kind: 'signal', seen: true, ks: [`sig|${l.id}|${g.id}`], to: '#desk', a: W.signal(g, l), title: `${l.m.name} ${l.tf}: study ${g.side === 'BULL' ? 'buy' : 'sell'} signal`, text: `At ${A.price(g.entry)}, stop ${A.price(g.sl)}, target ${A.price(g.tp1)}. A setup to study, not advice.` }); });
   function urgent() { const l = N.wire().filter((x) => x.urgent && x.source !== 'You'), top = l.length ? l[0].ts : 1; if (!memo.wire) { memo.wire = top; keep(); return; } const fresh = l.filter((x) => x.ts > memo.wire && F.now() - x.ts < 30 * MIN).slice(0, 2); if (top > memo.wire) { memo.wire = top; keep(); } for (const x of fresh) tell({ kind: 'wild', ks: [`wire|${x.id}`], to: '#floor', sound: 'headline', title: 'Urgent headline', text: `${x.text} (${x.source})` }); }
   A.on('sense', (what, x) => { if (what === 'note' && x && x.kind === 'move' && window.Markets.isFav(x.id)) tell({ kind: 'wild', ks: [`move|${x.t}|${x.id}`], to: '#lab', sound: 'headline', title: 'Sudden move', text: x.text }); else if (what === 'news') urgent(); }); A.on('wire', urgent);

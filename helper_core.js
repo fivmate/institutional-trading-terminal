@@ -7,13 +7,14 @@
  * It can do two things: ask web addresses, and wake itself up. It cannot see your mail, your files or your calendar.
  * What it keeps, inside the script itself: the address of your phone, your choice of messages, the settings your plan needs, and the practice of the AI Pilot. No password and no key of a broker.
  *
+ * On the mornings of the ICT plan (09:45 to 11:00 in New York) it reads the five minute candles of the Nasdaq and says at once when the trade comes.
  * Once a day, after the daily close (00:00 UTC), it reads the day candles and works out what comes: the steps of your plan, the trades of the AI Pilot, the news of the next days.
  * It runs the same files as the website for that, in a page that nobody sees. So it comes to the same results and says them in the same words.
  */
 var TerminalHelper = (function () {
   'use strict';
   const MIN = 6e4, HOUR = 36e5, DAY = 864e5, VERSION = 1, STALE = 48 * HOUR, box = PropertiesService.getScriptProperties();
-  const FILES = ['ict_engine', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'night_plan', 'night_shift', 'playbook', 'my_plan', 'mind_day', 'pilot_core', 'pilot_data', 'pilot', 'alert_words'];
+  const FILES = ['ict_engine', 'ict_setups', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'night_plan', 'ict_plan', 'night_shift', 'playbook', 'my_plan', 'mind_day', 'pilot_core', 'pilot_data', 'pilot', 'alert_words'];
   let SITE = '', WORD = '', clock = null, all = {};
 
   /* ============================================================ the notes. One note may be 9 KB long, so a longer one is cut into pieces */
@@ -39,7 +40,7 @@ var TerminalHelper = (function () {
   function terminal(S) {
     const texts = UrlFetchApp.fetchAll(FILES.map((f) => ({ url: `${SITE}${f}.js`, muteHttpExceptions: true }))).map((r, i) => { if (r.getResponseCode() !== 200) throw new Error(`the website did not answer (${FILES[i]}.js)`); return r.getContentText('UTF-8'); });
     const none = () => undefined, nil = new Proxy(function () { /* nothing */ }, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () { /* empty */ } : k === 'then' ? undefined : k === 'length' ? 0 : k === 'toString' ? () => '' : nil), set: () => true, has: () => true, apply: () => nil, construct: () => nil, deleteProperty: () => true });
-    const store = { ...(S.store || {}) }, memory = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: none, length: 0 };
+    const store = { ...(S.store || {}), ...(all.days ? { ict_v8_days: JSON.stringify(get('days', {})) } : {}) }, memory = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: none, length: 0 };
     /* the clock of your computer: the time zone of Google's computer says nothing about you */
     const zones = S.zones || {}, here = (t) => shift(zones.local, t); class Day extends Date { getTimezoneOffset() { return -here(this.getTime()) / MIN; } }
     const FMT = Intl.DateTimeFormat, Zone = function (lang, o = {}) { const z = o.timeZone; if (!z || z === 'UTC' || !zones[z]) return new FMT(lang, o); return { format: (t) => new FMT(lang, { ...o, timeZone: 'UTC' }).format(+t + shift(zones[z], +t)), formatToParts(t) { const d = new Date(+t + shift(zones[z], +t)); return [['year', d.getUTCFullYear()], ['month', d.getUTCMonth() + 1], ['day', d.getUTCDate()], ['hour', d.getUTCHours()], ['minute', d.getUTCMinutes()], ['second', d.getUTCSeconds()]].map(([type, v]) => ({ type, value: String(v) })); }, resolvedOptions: () => ({ timeZone: z }) }; };
@@ -54,9 +55,11 @@ var TerminalHelper = (function () {
   }
   /* the day candles of some markets. One that does not answer is left out */
   function candles(T, ids) {
-    const o = []; const l = ids.map((id) => ({ id, url: T.Feeds.dayLink(id), muteHttpExceptions: true })); for (let i = 0; i < l.length; i += 12) { const part = l.slice(i, i + 12); let r; try { r = UrlFetchApp.fetchAll(part.map(({ url, muteHttpExceptions }) => ({ url, muteHttpExceptions }))); } catch (_) { r = part.map((x) => { try { return UrlFetchApp.fetch(x.url, { muteHttpExceptions: true }); } catch (e) { return null; } }); }
-      part.forEach((x, k) => { try { if (r[k].getResponseCode() !== 200) return; const d = T.Feeds.dayBars(x.id, JSON.parse(r[k].getContentText())); if (d.length) o.push([x.id, d]); } catch (_) { /* no list */ } }); }
-    return o;
+    const o = [], have = new Set(), t0 = Date.now(); /* like the page: whoever does not answer is asked three times, but never for longer than 40 seconds */ for (let turn = 0; turn < 3 && have.size < ids.length && Date.now() - t0 < 4e4; turn++) { if (turn) Utilities.sleep(3000 * turn); const l = ids.filter((id) => !have.has(id)).map((id) => ({ id, url: T.Feeds.dayLink(id), muteHttpExceptions: true })); for (let i = 0; i < l.length; i += 12) { const part = l.slice(i, i + 12); let r; try { r = UrlFetchApp.fetchAll(part.map(({ url, muteHttpExceptions }) => ({ url, muteHttpExceptions }))); } catch (_) { r = part.map((x) => { try { return UrlFetchApp.fetch(x.url, { muteHttpExceptions: true }); } catch (e) { return null; } }); }
+      part.forEach((x, k) => { try { if (r[k].getResponseCode() !== 200) return; const d = T.Feeds.dayBars(x.id, JSON.parse(r[k].getContentText())); if (d.length) { o.push([x.id, d]); have.add(x.id); } } catch (_) { /* no list */ } }); } }
+    /* a weekday is missing in the day list, although the list goes on after it: it is made again of the four hour candles, like on the page, and kept */
+    const gaps = o.filter(([id, d]) => T.Feeds.holes(id, d).length); for (let i = 0; i < gaps.length; i += 12) { const part = gaps.slice(i, i + 12); let r = []; try { r = UrlFetchApp.fetchAll(part.map(([id]) => ({ url: T.Feeds.dayLink(id, 200, '4h'), muteHttpExceptions: true }))); } catch (_) { /* the next time */ } part.forEach((x, k) => { try { if (r[k] && r[k].getResponseCode() === 200) T.Feeds.remake(x[0], x[1], T.Feeds.dayBars(x[0], JSON.parse(r[k].getContentText()))); } catch (_) { /* the next time */ } }); }
+    for (const x of o) x[1] = T.Feeds.mend(x[0], x[1]); if (T.memory.ict_v8_days) put('days', JSON.parse(T.memory.ict_v8_days)); return o;
   }
 
   /* ============================================================ the work of the day, in three parts. If one of them fails, the others still count, and it is tried again */
@@ -67,10 +70,10 @@ var TerminalHelper = (function () {
     news(T, S, t) { put('news', T.AlertWords.groups(t, t + 9 * DAY, S.prefs).slice(0, 90)); },
     plan(T, S, t, bars) { if (seat(T, bars, t) < 3) throw new Error('the price list did not answer'); put('plan', T.AlertWords.steps(t, t + 27 * HOUR)); line('planAt', t); },
     pilot(T, S, t, bars, inside) {
-      const saved = get('pilot', null); if (saved) T.localStorage.setItem('ict_v6_pilot', saved.s); T.Pilot.quick(bars, inside); const s = T.memory.ict_v6_pilot, Z = T.Pilot.S, W = T.AlertWords, l = [...Z.live, ...Z.done.slice(-60)], ins = l.filter((q) => q.t && q.en), outs = l.filter((q) => q.x != null), m = get('told', null);
+      const saved = get('pilot', null); if (saved) T.localStorage.setItem('ict_v6_pilot', saved.s); T.Pilot.quick(bars, inside, (get('work', {}).pilot || {}).n || 0); const s = T.memory.ict_v6_pilot, Z = T.Pilot.S, W = T.AlertWords, l = [...Z.live, ...Z.done.slice(-60)], ins = l.filter((q) => q.t && q.en), outs = l.filter((q) => q.x != null), m = get('told', null);
       put('pilot', { s, at: t, day: Z.day, open: Z.live.filter((q) => q.x == null).length, wait: Z.live.filter((q) => !q.en).length }); if (!m) { put('told', { in: ins.map(W.code), out: outs.map(W.code) }); return; }
       const a = ins.filter((q) => !m.in.includes(W.code(q)) && t - q.t < 36 * HOUR), b = outs.filter((q) => !m.out.includes(W.code(q)) && t - (q.end || 0) < 48 * HOUR), mail = get('mail', []); if (a.length) mail.push({ at: t, until: t + 12 * HOUR, m: W.pilotIn(a) }); if (b.length) mail.push({ at: t, until: t + 24 * HOUR, m: W.pilotOut(b, S.base || 5000) });
-      put('told', { in: [...known(ins.map(W.code), m.in), ...ins.map(W.code)].slice(-200), out: [...known(outs.map(W.code), m.out), ...outs.map(W.code)].slice(-200) }); if (a.length || b.length) put('mail', mail.slice(-12));
+      if (a.length || b.length) put('mail', mail.slice(-12)); put('told', { in: [...known(ins.map(W.code), m.in), ...ins.map(W.code)].slice(-200), out: [...known(outs.map(W.code), m.out), ...outs.map(W.code)].slice(-200) });
     }
   };
   const wants = (S, k) => { const o = S.prefs.on; return k === 'news' ? o.news[1] || o.day[1] : k === 'plan' ? o.plan[1] || o.day[1] : o.bot[1]; };
@@ -81,9 +84,31 @@ var TerminalHelper = (function () {
   function pulse(S, t) { const p = get('pilot', null); return !!(p && S.prefs.on.bot[1] && p.open && p.day / DAY === dayNo(t) && t - p.at >= (p.wait ? 20 : 60) * MIN && t >= (get('work', {}).pulse || 0)); }
   function study(S, t) {
     const todo = ['news', 'plan', 'pilot'].filter((k) => due(S, k, t)), look = !todo.includes('pilot') && pulse(S, t); if (!todo.length && !look) return; const work = get('work', {}); let T = null, bars = null, stop = '';
-    try { T = terminal(S); const ids = new Set(todo.includes('plan') ? PLAN : []); if (todo.includes('pilot')) { T.PilotCore.MARKETS.forEach((m) => ids.add(m.id)); ids.add('DXY'); } else if (look) { const p = JSON.parse(get('pilot', { s: '{"live":[]}' }).s); p.live.filter((q) => q.x == null).forEach((q) => ids.add(q.id)); } bars = ids.size ? candles(T, [...ids]) : []; } catch (e) { stop = e.message; }
+    try { T = terminal(S); const ids = new Set(todo.includes('plan') ? PLAN : []); if (todo.includes('pilot')) { const p = get('pilot', null); if (p) T.localStorage.setItem('ict_v6_pilot', p.s); T.Pilot.need().forEach((m) => ids.add(m.id)); /* only the markets you chose, and what still runs */ } else if (look) { const p = JSON.parse(get('pilot', { s: '{"live":[]}' }).s); p.live.filter((q) => q.x == null).forEach((q) => ids.add(q.id)); } bars = ids.size ? candles(T, [...ids]) : []; } catch (e) { stop = e.message; }
     for (const k of look ? [...todo, 'look'] : todo) { const w = work[k] || {}; try { if (stop) throw new Error(stop); if (k === 'look') { work.pulse = t + 15 * MIN; WORK.pilot(T, S, t, bars, true); } else { WORK[k](T, S, t, bars); work[k] = { day: dayNo(t), of: S.changed || 0, at: t }; } } catch (e) { if (k === 'look') { work.pulse = t + 30 * MIN; continue; } const n = (w.n || 0) + 1; work[k] = { ...w, n, again: t + Math.min(180, 4 * 2 ** n) * MIN, err: String((e && e.message) || e).slice(0, 160), bad: t }; } }
     put('work', work); return T;
+  }
+
+  /* ============================================================ the ICT plan counts in minutes. On its mornings the prices are read right after every five minute candle, until the first gap has come: then the day is decided. A running trade is looked at at every waking until half of it is out, and once more just before its hour */
+  const T5 = 5 * MIN, LOOK = [585, 660] /* 09:45 to 11:00 in New York, the ends of the candles that can bring the gap */, REST = 7000 /* so long a finished candle takes to arrive */;
+  const nyShift = (t) => { const y = new Date(t).getUTCFullYear(), sun = (m, n) => Date.UTC(y, m, 1 + ((7 - new Date(Date.UTC(y, m, 1)).getUTCDay()) % 7) + (n - 1) * 7); return (t >= sun(2, 2) + 7 * HOUR && t < sun(10, 1) + 6 * HOUR ? -4 : -5) * HOUR; };
+  const nyDay = (t) => Math.floor((t + nyShift(t)) / DAY), nyAt = (d, m) => { const x = d * DAY + m * MIN; return x - nyShift(x + 5 * HOUR); }, workday = (d) => { const w = (((d + 4) % 7) + 7) % 7; return w > 0 && w < 6; };
+  const follows = (S) => { if (!S.prefs.on.plan[1] || !S.store) return false; try { return JSON.parse(S.store.ict_v8_plan_set || '{}').on !== false; } catch (_) { return true; } };
+  function ict(S, t, go, soon, late) {
+    if (!follows(S)) return; const d = nyDay(t); let n = get('ict', {}), run = n.run && t < n.run.out + 12 * MIN ? n.run : null; /* a waking a little after the hour still says the end */
+    const today = () => workday(d) && n.done !== d && t < nyAt(d, LOOK[1]) + REST + T5, end = Math.min(nyAt(d, LOOK[1]), Math.floor((t - REST + 1000) / T5) * T5), fresh = today() && end >= nyAt(d, LOOK[0]) && !(n.e >= end), last = run && t >= run.out - MIN && !run.end;
+    if (fresh || last || (run && !run.half && t - (n.at || 0) >= 4 * MIN)) {
+      const o = { ...n, at: t }; if (fresh) o.e = end; try {
+        let ticks = []; try { ticks = [].concat(JSON.parse(S.store.ict_v7_ticks || '[]')); } catch (_) { /* none */ }
+        const T = terminal({ ...S, store: { ...S.store, ...(S.bal > 0 ? { ict_apex_balance: String(S.bal) } : {}), ict_v7_ticks: JSON.stringify(run ? [...ticks, run.key] : ticks) } }), I = T.ICTPlan; if (!seat(T, candles(T, ['QQQ']), t)) throw new Error('the price list did not answer');
+        let C = []; for (let k = 0; k < 4; k++) { try { const r = UrlFetchApp.fetch(T.Feeds.dayLink('QQQ', 120, '5m'), { muteHttpExceptions: true }); if (r.getResponseCode() === 200) C = T.Feeds.closed(T.Feeds.dayBars('QQQ', JSON.parse(r.getContentText())), T5, Date.now()); } catch (_) { /* once more */ } if (C.length && (!fresh || C[C.length - 1].time + T5 >= end)) break; Utilities.sleep(3500); }
+        const now = last ? Math.min(Date.now(), run.out - 1) : Date.now(); if (!C.length || !I.look(C, now)) throw new Error('no candles'); if (fresh && I.works(d) && C[C.length - 1].time + T5 < end) throw new Error('the last candle is not there yet'); const z = I.state(now), g = I.list.filter((x) => x.d === d).pop();
+        if (z.phase === 'off' || (z.known && !z.side) || (z.none && !z.none.hole) /* a hole in the candles can be filled a moment later */ || g) o.done = d; o.run = g && g.st !== 'DONE' ? { key: `ict|${d}|${g.key}`, out: g.out, ...(g.st === 'HALF' ? { half: 1 } : {}), ...(last ? { end: 1 } : {}) } : null;
+        for (const s of T.MyPlan.ict(now)) if (s.due && !ticks.includes(s.key)) { const open1 = !!s.head; const m = { ...T.AlertWords.ict([s], !open1 && !ticks.includes(o.run ? o.run.key : '')), until: open1 ? g.t + I.LATE : g.out + (last ? HOUR : 0) }; put('mail', [...get('mail', []).filter((x) => t <= x.until && x.m.ks[0] !== m.ks[0]), { at: t, until: m.until, m }].slice(-12)); go(m); } delete o.err;
+      } catch (e) { o.err = String((e && e.message) || e).slice(0, 160); if (fresh && t - end < 3.5 * MIN) { o.e = n.e; soon(t + 30e3); } if (last) soon(t + 30e3); } put('ict', o); n = o; run = o.run;
+    }
+    if (today() && Math.max(end + T5, nyAt(d, LOOK[0])) <= nyAt(d, LOOK[1])) soon(Math.max(end + T5, nyAt(d, LOOK[0])) + REST); else { let k = d + 1; while (!workday(k)) k++; soon(nyAt(k, LOOK[0]) + REST); }
+    if (run) { if (!run.half) late(t + 4 * MIN); if (!run.end) soon(run.out - 50e3); }
   }
 
   /* ============================================================ sending */
@@ -120,7 +145,8 @@ var TerminalHelper = (function () {
     if (on.news[1]) for (const g of get('news', [])) { if (g.ts < t + MIN / 2) continue; const k = before(S.prefs), left = (g.ts - t) / MIN, m = k.filter((x) => left <= x + 0.3).pop(); if (m != null) { const n = Math.max(1, Math.round(left)); go({ kind: 'news', ks: [`news|${g.ts}|${m}`], to: '#floor', until: g.ts, title: `In ${n === 1 ? '1 minute' : n % 60 === 0 ? (n === 60 ? '1 hour' : `${n / 60} hours`) : `${n} minutes`}: ${g.what}`, text: g.text, a: { ...g.a, m: n } }); } for (const x of k) soon(g.ts - x * MIN); }
     if (on.plan[1]) for (const x of get('plan', [])) { if (x.at > t) { soon(x.at); if (x.open) soon(x.at - 8 * MIN); } else if (t <= x.until) go({ ...x.m, until: x.until }); }
     const mail = get('mail', []), rest = []; for (const x of mail) { if (t > x.until) continue; const o = on[x.m.kind]; if (!o || o[1]) go({ ...x.m, until: x.until }); if (!told(x.m.ks) || missing(x.m.ks)) rest.push(x); } if (mail.length !== rest.length) put('mail', rest);
-    if (on.day[1] && S.store) { const p = parts(S, t), m = mins(S.prefs.at), k = `day|${p.day}`; if (p.wd > 0 && p.wd < 6 && p.mins > m && p.mins < m + 120 && (!told([k]) || missing([k]))) { try { if (!T) T = terminal(S); const q = T.Feeds.quotes.get('QQQ'); if (!q || !q.days) seat(T, candles(T, PLAN), t); const b = get('pilot', null); go({ ...T.AlertWords.brief(t, S.prefs, b && b.open ? `The AI Pilot has ${b.open} practice trade${b.open === 1 ? '' : 's'} open.` : ''), until: t + 3 * HOUR }); } catch (e) { soon(t + 10 * MIN); } } /* one minute after the page, which also knows what you earned yesterday */ soon(nextAt(S, t - MIN, S.prefs.at) + MIN); }
+    if (on.day[1] && S.store) { const p = parts(S, t), m = mins(S.prefs.at), k = `day|${p.day}`; if (p.wd > 0 && p.wd < 6 && p.mins > m && p.mins < m + 120 && (!told([k]) || missing([k]))) { try { if (!T) T = terminal(S); const q = T.Feeds.quotes.get('QQQ'); if (!q || !q.days) seat(T, candles(T, PLAN), t); const I = T.ICTPlan; if (I && I.on && !I.ready) try { I.look(T.Feeds.closed(T.Feeds.dayBars('QQQ', JSON.parse(UrlFetchApp.fetch(T.Feeds.dayLink('QQQ', 120, '5m')).getContentText())), 5 * MIN, t), t); } catch (_) { /* then without its hour */ } const b = get('pilot', null), n = b && b.day / DAY === dayNo(t) ? b.open - (b.wait || 0) : 0; go({ ...T.AlertWords.brief(t, S.prefs, n ? `The AI Pilot has ${n} practice trade${n === 1 ? '' : 's'} open.` : ''), until: t + 3 * HOUR }); } catch (e) { soon(t + 10 * MIN); } } /* one minute after the page, which also knows what you earned yesterday */ soon(nextAt(S, t - MIN, S.prefs.at) + MIN); }
+    ict(S, t, go, soon, late);
     put('tries', tries); const w = get('work', {}), b = get('pilot', null); for (const k of ['news', 'plan', 'pilot']) if (wants(S, k) && (S.store || k === 'news')) late(Math.max((w[k] && w[k].again) || 0, w[k] && w[k].day >= dayNo(t) ? (dayNo(t) + 1) * DAY + 2.5 * MIN : 0)); if (b && b.open && on.bot[1]) late(Math.max(b.at + (b.wait ? 20 : 60) * MIN, w.pulse || 0));
     return [next.length ? Math.min(...next) : t + 6 * HOUR, work1.length ? Math.min(...work1) : Infinity];
   }
@@ -128,7 +154,7 @@ var TerminalHelper = (function () {
   function tick() {
     const end = Date.now() + 5 * MIN; for (let i = 0; i < 6; i++) {
       const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return { ok: true }; let next = 0; try { open(); const r = round(Date.now()); next = r[0]; line('next', Math.min(...r)); line('beat', Date.now()); } finally { lock.releaseLock(); }
-      const t = Date.now(), rest = next - t, day = Math.floor(t / DAY), slept = all.slept && all.slept.split('|')[0] === String(day) ? +all.slept.split('|')[1] : 0; if (rest > 285e3 || t + rest + 25e3 > end || slept > 45 * MIN) break; if (rest > 0) { line('slept', `${day}|${slept + rest}`); Utilities.sleep(rest + 200); }
+      const t = Date.now(), rest = next - t, day = Math.floor(t / DAY), slept = all.slept && all.slept.split('|')[0] === String(day) ? +all.slept.split('|')[1] : 0; if (rest > 285e3 || t + rest + 25e3 > end || slept > (get('ict', {}).run ? 50 : 45) * MIN) break; if (rest > 0) { line('slept', `${day}|${slept + rest}`); Utilities.sleep(rest + 200); }
     } return { ok: true };
   }
 
@@ -142,7 +168,7 @@ var TerminalHelper = (function () {
     /* everything the page knows: your choice of messages, and the settings of the plan. From a phone only the choice comes */
     set(j) {
       const old = get('set', null), S = { ...(old || {}) }, main = !!j.store && (!S.main || S.main === j.me || !!j.take); if (okPrefs(j.prefs) && !(old && old.stamp > j.stamp)) Object.assign(S, { prefs: j.prefs, stamp: j.stamp || Date.now() }); if (!S.prefs) return { ok: false, say: 'The settings did not arrive.' };
-      if (main) Object.assign(S, { main: j.me || '', store: j.store, zones: j.zones, tz: j.tz, usual: j.usual, useSize: j.useSize, money: j.money, base: j.base }); const needs = (o) => JSON.stringify([o.store, o.zones, o.tz, o.usual, o.useSize, o.money, o.prefs.who, o.prefs.med, wants(o, 'news'), wants(o, 'plan'), wants(o, 'bot')]); if (!old || JSON.stringify(old) !== JSON.stringify(S)) { if (!old || needs(old) !== needs(S)) S.changed = Date.now(); put('set', S); const w = get('work', {}); for (const k of ['news', 'plan', 'pilot']) if (w[k]) { delete w[k].again; w[k].n = 0; } put('work', w); wake(); }
+      if (main) Object.assign(S, { main: j.me || '', store: j.store, zones: j.zones, tz: j.tz, usual: j.usual, useSize: j.useSize, money: j.money, bal: j.bal, base: j.base }); const needs = (o) => JSON.stringify([o.store, o.zones, o.tz, o.usual, o.useSize, o.money, o.prefs.who, o.prefs.med, wants(o, 'news'), wants(o, 'plan'), wants(o, 'bot')]); if (!old || JSON.stringify(old) !== JSON.stringify(S)) { if (!old || needs(old) !== needs(S)) S.changed = Date.now(); put('set', S); const w = get('work', {}); for (const k of ['news', 'plan', 'pilot']) if (w[k]) { delete w[k].again; w[k].n = 0; } put('work', w); wake(); }
       /* the steps the page has worked out itself. They help when Google's computers get no prices */
       if (main && Array.isArray(j.plan) && j.planAt > (+all.planAt || 0)) { put('plan', j.plan.slice(0, 8)); line('planAt', j.planAt); wake(); } return state();
     },
@@ -160,6 +186,8 @@ var TerminalHelper = (function () {
     test(j) { const t = Date.now(), r = send(j.m, t, false, j.id); note({ ...j.m, kind: 'test' }, t, r); return { ...state(), sent: r }; },
     here(j) { line('here', Date.now()); if (Array.isArray(j.ks)) mark(j.ks.slice(0, 20).map(String), Date.now()); return { ok: true }; },
     /* the practice of the AI Pilot as the page knows it. The newer one counts, and what happened before is not told */
+    /* the page on your phone shows the same practice as your computer */
+    practice() { const p = get('pilot', null), S = get('set', null); return { ok: true, s: p ? p.s : '', bot: (S && S.store && S.store.ict_v6_bot) || '{}' }; },
     pilot(j) { const p = get('pilot', null), Z = j.s && JSON.parse(j.s); if (!Z || (p && p.day > Z.day)) return { ok: true, kept: true }; put('pilot', { s: j.s, at: Date.now(), day: Z.day, open: Z.live.filter((q) => q.x == null).length, wait: Z.live.filter((q) => !q.en).length }); const code = (q) => `${q.id}|${q.way}|${q.d}`, l = [...Z.live, ...Z.done.slice(-60)], m = get('told', { in: [], out: [] }), more = (a, b) => [...known(a, b), ...a].slice(-200); put('told', { in: more(m.in, l.filter((q) => q.t && q.en).map(code)), out: more(m.out, l.filter((q) => q.x != null).map(code)) }); wake(); return { ok: true }; },
     last(j) { const d = get('devs', []).find((x) => x.id === j.id), mine = get('lasts', []).filter((x) => !d || ((!x.d || x.d.includes(d.id)) && x.at >= d.at)) /* nothing from before it was connected */, hi = (x) => x.a && x.a.k === 'hello', l = mine.filter((x, i) => !(hi(x) && mine.slice(i + 1).some(hi))); /* the greeting once */ return { ok: true, m: l[l.length - 1] || null, l }; },
     /* everything at once, so that you see whether it works from Google's computers */

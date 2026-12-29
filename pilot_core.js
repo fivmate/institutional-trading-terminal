@@ -20,7 +20,7 @@
 
   /* ============================================================ costs: spread and fees for the round trip, and what every night costs */
   /* a broker takes the short interest rate plus about 2.5% a year. Share indices give their dividends back, about 1.5% */
-  const TRIP = { index: 0.00008, metal: 0.00015, fx: 0.0001, crypto: 0.001 };
+  const TRIP = { index: 0.00008, metal: 0.00015, fx: 0.0001, crypto: 0.001 }, /* measured in December 2026: some markets are dearer than their group */ OWN = { XPTUSD: 0.00245, XNGUSD: 0.00243, XCUUSD: 0.00041, XAGUSD: 0.00034, HK50: 0.00026, STOXX50: 0.00018, AUS200: 0.00013, FR40: 0.0001, NZDUSD: 0.00021, EURGBP: 0.00012, USDCHF: 0.00012, AUDUSD: 0.00011, SOLUSDT: 0.0015, XRPUSDT: 0.0015, LTCUSDT: 0.0015, ADAUSDT: 0.0015, DOGEUSDT: 0.0015, BNBUSDT: 0.0015 }, trip = (id, cls) => OWN[id] || TRIP[cls];
   const night = (cls, side, rate) => Math.max(0, cls === 'index' ? (side > 0 ? rate + 1 : 4 - rate) : cls === 'metal' ? (side > 0 ? rate + 2.5 : 2.5 - rate) : cls === 'fx' ? 1.5 : side > 0 ? 11 : 0) / 36500;
 
   /* ============================================================ one market: rows [day, open, high, low, close] */
@@ -30,9 +30,9 @@
     const avg = (i, k) => (i + 1 < k ? NaN : (cum[i + 1] - cum[i + 1 - k]) / k), hi = (i, k) => { let x = -Infinity; for (let j = Math.max(0, i - k + 1); j <= i; j++) if (h[j] > x) x = h[j]; return x; }, lo = (i, k) => { let x = Infinity; for (let j = Math.max(0, i - k + 1); j <= i; j++) if (l[j] < x) x = l[j]; return x; };
     return { n, t, o, h, l, c, atr, rsi, up, dn, place, avg, hi, lo };
   }
-  /* trading days left in the month after day i, and how many there were with it. What is not here yet is counted by the calendar */
+  /* weekdays left in the month after day i, by the calendar (on the day itself nobody can see which candles will be missing), and how many trading days there were with it */
   const month = (t) => new Date(t).getUTCMonth(), busy = (t, all) => { const w = new Date(t).getUTCDay(); return all || (w > 0 && w < 6); };
-  function left(b, i, all) { const M = month(b.t[i]); let k = 0; for (let j = i + 1; j < b.n && month(b.t[j]) === M; j++) k++; if (i + k === b.n - 1) for (let t = b.t[b.n - 1] + DAY; month(t) === M; t += DAY) if (busy(t, all)) k++; return k; }
+  function left(b, i, all) { const M = month(b.t[i]); let k = 0; for (let t = b.t[i] + DAY; month(t) === M; t += DAY) if (busy(t, all)) k++; return k; }
   function gone(b, i) { const M = month(b.t[i]); let k = 0; for (let j = i; j >= 0 && month(b.t[j]) === M; j--) k++; return k; }
   const above = (b, i) => b.c[i] > b.avg(i, 50) && b.c[i] > b.avg(i, 100) && b.c[i] > b.avg(i, 200), top = (b, i, n) => { let x = -Infinity; for (let j = i - n + 1; j <= i; j++) if (b.c[j] > x) x = b.c[j]; return x; }, low = (b, i, n) => { let x = Infinity; for (let j = i - n + 1; j <= i; j++) if (b.c[j] < x) x = b.c[j]; return x; };
 
@@ -42,7 +42,7 @@
     deep: { side: 1, stop: 2, most: 2.5, go: (b, i) => b.c[i] <= b.avg(i, 200) && b.rsi[i] < 6, out: (b, i, e) => b.c[i] > b.avg(i, 5) || i - e >= 9 },
     sweeplow: { side: 1, stop: 2, most: 2.5, go: (b, i) => b.l[i] < b.lo(i - 1, 10) && b.c[i] > b.lo(i - 1, 10), out: (b, i, e) => i - e >= 5 || b.c[i] > b.hi(i - 1, 5) },
     weakclose: { side: 1, stop: 2, most: 2.5, go: (b, i) => b.place[i] < 0.15 && b.c[i] < b.avg(i, 5) && b.rsi[i] >= 12 && b.c[i] > b.avg(i, 200), out: (b, i, e) => b.place[i] > 0.75 || b.c[i] > b.avg(i, 5) || i - e >= 6 },
-    monthturn: { side: 1, stop: 2.5, most: 2.5, go: (b, i, all) => left(b, i, all) === 3, out: (b, i, e) => i > e + 1 && gone(b, i) >= 3 && gone(b, i) < 12 },
+    monthturn: { side: 1, stop: 2.5, most: 2.5, go: (b, i, all) => left(b, i, all) <= 3 && left(b, i - 1, all) > 3 /* is the third last day a holiday, it is the next candle */, out: (b, i, e) => i > e + 1 && gone(b, i) >= 3 && gone(b, i) < 12 },
     strong: { side: 1, stop: 2, most: 2.5, go: (b, i) => b.c[i] > b.avg(i, 50) && b.rsi[i] > 85 && b.place[i] > 0.8, out: (b, i, e) => i - e >= 3 },
     rest: { side: 1, stop: 2, most: 2.5, go: (b, i) => b.c[i] > b.avg(i, 100) && b.l[i] <= b.avg(i, 20) && b.c[i] > b.avg(i, 20) && b.c[i - 1] > b.avg(i - 1, 20), out: (b, i, e) => i - e >= 8 || b.c[i] >= top(b, i - 1, 20) },
     breakout: { side: 1, stop: 2, most: 4, go: (b, i) => b.c[i] >= b.hi(i - 1, 50), out: (b, i, e) => b.c[i] < b.lo(i - 1, 10) || i - e >= 20 },
@@ -65,13 +65,13 @@
   }
   /* every trade of one way on one market, one at a time. next: decided, it goes in at the open that comes.
      was: a trade that was still running the last time. A browser keeps about 440 days, but a long run can last longer. Without this it would be out of sight before it ends, and those are the best ones */
-  function trades(b, way, cls, rateAt, part = false, was = null) {
+  function trades(b, way, cls, rateAt, part = false, was = null, pay = TRIP[cls]) {
     const W = WAYS[way], s = W.side, all = cls === 'crypto', list = []; let from = FIRST;
-    if (was) { const e = b.t.findIndex((t) => t >= was.t), T = { way, side: s, ...was, i: b.t.indexOf(was.d), e, old: true }; list.push(e < 0 ? Object.assign(T, { x: null, open: true, r: 0 }) : run(b, T, cls, rateAt, part)); if (T.x == null) return list; from = Math.max(FIRST, T.stop ? T.x + 1 : T.x); }
+    if (was) { const e = b.t.findIndex((t) => t >= was.t), T = { way, side: s, ...was, i: b.t.indexOf(was.d), e, old: true }; list.push(e < 0 ? Object.assign(T, { x: null, open: true, r: 0 }) : run(b, T, cls, rateAt, part, pay)); if (T.x == null) return list; from = Math.max(FIRST, T.stop ? T.x + 1 : T.x); }
     for (let i = from; i < b.n - (part ? 1 : 0); i++) {
       if (!W.go(b, i, all)) continue; const risk = W.stop * b.atr[i], e = i + 1; if (!(risk > b.c[i] * 0.0005)) continue;
       if (e >= b.n) { list.push({ way, side: s, i, d: b.t[i], e: null, risk, atr: b.atr[i], next: true }); break; }
-      const T = run(b, { way, side: s, i, d: b.t[i], e, t: b.t[e], en: b.o[e], risk, sl: b.o[e] - s * risk, atr: b.atr[i] }, cls, rateAt, part); list.push(T); if (T.open) break; i = T.stop ? T.x : T.x - 1;
+      const T = run(b, { way, side: s, i, d: b.t[i], e, t: b.t[e], en: b.o[e], risk, sl: b.o[e] - s * risk, atr: b.atr[i] }, cls, rateAt, part, pay); list.push(T); if (T.open) break; i = T.stop ? T.x : T.x - 1;
     } return list;
   }
 
@@ -118,7 +118,7 @@
 
   /* ============================================================ the work of the page: all markets at once, then morning after morning until today */
   /* rows: Map id > [[day, open, high, low, close]], the last one may be today. Every way of every market is followed, also those the bot did not take: it learns from all of them */
-  function around(rows, today) { const past = (id) => (rows.get(id) || []).filter((r) => r[0] < today); return MD.mood({ spx: past('SPY'), usd: past('DXY'), many: [...GROUPS.us.split(' '), ...GROUPS.index.split(' ')].map(past).filter((r) => r.length > 210) }); }
+  function around(rows, today) { const past = (id) => (rows.get(id) || []).filter((r) => r[0] < today); const many = [...GROUPS.us.split(' '), ...GROUPS.index.split(' ')].map(past).filter((r) => r.length > 210); /* fewer than five share indices say nothing about all of them */ return MD.mood({ spx: past('SPY'), usd: past('DXY'), many: many.length > 4 ? many : [] }); }
   function survey(rows, today, rateAt, runs) {
     const ctx = around(rows, today), M = new Map(), all = [];
     for (const m of MARKETS) all.push(...one(m, rows.get(m.id), today, rateAt, ctx, M, Infinity, runs)); align(M, today); return { M, all, today };
@@ -126,7 +126,7 @@
   /* read: the day on which its candles were read the last time. runs: the long trades that are still running, see remember() */
   function one(m, r, today, rateAt, ctx, M, read = Infinity, runs = null) {
     if (!r || r.length < 262) return []; const part = r[r.length - 1][0] >= Math.min(today, read), b = prep(r), X = MD.see(r, m.c, ctx).X, out = []; M.set(m.id, { ...m, b, X, part, last: b.n - (part ? 2 : 1), read, upto: read });
-    for (const way of KEYS) { const y = WAYS[way].long && runs ? runs[`${m.id}|${way}`] : null, z = y && !(r[0][0] > y.u + 7 * DAY) ? y : null; /* u: its last known day. If days in between are missing, nobody knows what the trade did there */ for (const q of trades(b, way, m.c, rateAt, part, z ? { ...z, v: unpack(z.v) } : null)) if (q.old || q.i >= 260) out.push(Object.assign(q, { id: m.id, c: m.c, g: m.g, v: q.old ? q.v : brain.look(X, q.i, way) })); } return out;
+    for (const way of KEYS) { const y = WAYS[way].long && runs ? runs[`${m.id}|${way}`] : null, z = y && !(r[0][0] > y.u + 7 * DAY) ? y : null; /* u: its last known day. If days in between are missing, nobody knows what the trade did there */ for (const q of trades(b, way, m.c, rateAt, part, z ? { ...z, v: unpack(z.v) } : null, trip(m.id, m.c))) if (q.old || q.i >= 260) out.push(Object.assign(q, { id: m.id, c: m.c, g: m.g, v: q.old ? q.v : brain.look(X, q.i, way) })); } return out;
   }
   /* after a morning: the long trade of every market that still runs, or whose end is not in the records yet, with everything that is needed to follow it on */
   function remember(S, { M, all }) {
@@ -137,20 +137,21 @@
   function align(M, today) { const last = {}; for (const m of M.values()) if (m.read >= today) last[m.g] = Math.max(last[m.g] || 0, m.b.t[m.last]); for (const m of M.values()) { const z = m.b.t[m.last]; m.upto = m.read >= today ? (z < last[m.g] ? z + DAY : Infinity) : m.read; } }
   /* is this an idea of the morning t? One that is only planned needs complete candles until yesterday. Otherwise it is an old idea of a market that is late */
   const between = (a, b) => { let n = 0; for (let t = a + DAY; t < b; t += DAY) if (weekday(t)) n++; return n; };
-  function isNew({ M, today }, q, t) { if (!q.next) return q.t === t; const m = M.get(q.id); return t === today && !!m && m.upto >= t && (q.c === 'crypto' ? q.d === t - DAY : weekday(t) && between(q.d, t) <= 2); }
+  function isNew({ M, today }, q, t) { const m = M.get(q.id); if (m && m.off) return false; /* only read, not one of your markets */ if (!q.next) return q.t === t || (q.c !== 'crypto' && q.d < t && t < q.t && weekday(t) && between(q.d, t) <= 2); return t === today && !!m && m.upto >= t && (q.c === 'crypto' ? q.d === t - DAY : weekday(t) && between(q.d, t) <= 2); }
   /* an open practice trade is followed with the newest candles. A planned one gets its price at the first open */
   function follow(q, W, rateAt) {
     const m = W.M.get(q.id), from = q.m || 0; if (!m || q.gone) return q; const z = W.all.find((x) => sameTrade(x, q) && (x.next || x.t >= from)), take = (T) => { for (const k of ['t', 'e', 'en', 'sl', 'x', 'end', 'px', 'stop', 'r', 'open', 'leave']) q[k] = T[k]; q.next = !!T.next; return q; }; if (z) return q.en && (z.next || (q.x != null && z.x == null && m.read < W.today)) ? q : take(z); /* candles from before its entry or its end take nothing back */
     /* never on a day before the one on which it was chosen: nobody can go in yesterday */
-    const e = m.b.t.findIndex((t) => t > q.d && t >= from), old = q.en && q.t < m.b.t[0]; if (e < 0) return q; const en = old ? q.en : m.b.o[e]; /* older than the candles: its own entry counts */ return take(run(m.b, { way: q.way, side: q.side, e, t: old ? q.t : m.b.t[e], en, risk: q.risk, sl: en - q.side * q.risk }, q.c, rateAt, m.part));
+    const e = m.b.t.findIndex((t) => t > q.d && t >= from), old = q.en && q.t < m.b.t[0]; if (e < 0) return q; const en = old ? q.en : m.b.o[e]; /* older than the candles: its own entry counts */ return take(run(m.b, { way: q.way, side: q.side, e, t: old ? q.t : m.b.t[e], en, risk: q.risk, sl: en - q.side * q.risk }, q.c, rateAt, m.part, trip(q.id, q.c)));
   }
   function catchUp(S, W, rateAt, take = true) {
     /* got: until which day the results of a market are in the records. A market that did not answer is booked later, so nothing it did gets lost */
-    const { M, all, today } = W, res = [], got = S.got || (S.got = {}), full = (id, t) => { const m = M.get(id); return !!m && m.upto >= t; }; for (let t = S.day + DAY; t <= today; t += DAY) {
+    const { M, all, today } = W, res = [], got = S.got || (S.got = {}), /* what went into the records in the last 20 days: a candle that is corrected later, a source that is late or a clock that is turned back can neither lose a trade nor count it twice */ seen = S.seen || (S.seen = {}), key = (q) => `${q.id}|${q.way}|${q.d / DAY}`, since = S.since || (S.since = S.day), full = (id, t) => { const m = M.get(id); return !!m && !m.off && m.upto >= t; }; for (let t = S.day + DAY; t <= today; t += DAY) {
       for (const q of S.live) follow(q, W, rateAt);
-      const was = S.day, ended = all.filter((q) => q.x != null && q.end < t && q.end >= (got[q.id] ?? was) && full(q.id, t)), fresh = all.filter((q) => isNew(W, q, t) && !S.live.some((x) => sameTrade(x, q))), lic = Object.keys(S.R).filter((k) => passed(book.see(S.R, k)));
-      const l = morning(S, t, { ended, fresh, price: (id) => { const m = M.get(id), j = m ? m.b.t.indexOf(t) : -1; return j < 0 ? null : m.b.o[j]; } }, { take }), now = Object.keys(S.R).filter((k) => passed(book.see(S.R, k))); res.push({ t, markets: [...M.values()].filter((m) => m.b.t.includes(t) || (t === W.today && m.upto >= t && (m.c === 'crypto' || weekday(t)))).length, ended: ended.length, ideas: l.length, took: take ? l.filter((x) => !x.no) : [], won: now.filter((k) => !lic.includes(k)), lost: lic.filter((k) => !now.includes(k)), list: l });
-      for (const m of MARKETS) got[m.id] = full(m.id, t) ? t : got[m.id] ?? was;
+      const was = S.day, ended = all.filter((q) => q.x != null && q.end < t && (q.end >= (got[q.id] ?? was) || q.end >= Math.max(since, t - 12 * DAY)) && !seen[key(q)] && full(q.id, t)), fresh = all.filter((q) => isNew(W, q, t) && !S.live.some((x) => sameTrade(x, q))), lic = Object.keys(S.R).filter((k) => passed(book.see(S.R, k)));
+      const l = morning(S, t, { ended, fresh, price: (id) => { const m = M.get(id), j = m ? m.b.t.indexOf(t) : -1; return j < 0 ? null : m.b.o[j]; } }, { take }), now = Object.keys(S.R).filter((k) => passed(book.see(S.R, k))); res.push({ t, markets: [...M.values()].filter((m) => !m.off && (m.b.t.includes(t) || t === W.today && m.upto >= t && (m.c === 'crypto' || weekday(t)))).length, ended: ended.length, ideas: l.length, took: take ? l.filter((x) => !x.no) : [], won: now.filter((k) => !lic.includes(k)), lost: lic.filter((k) => !now.includes(k)), list: l });
+      for (const q of ended) seen[key(q)] = t / DAY; for (const k in seen) if (seen[k] < t / DAY - 20) delete seen[k];
+      /* booked until its last finished candle, not until today. Never back */ for (const m of MARKETS) { const z = M.get(m.id), g = got[m.id] ?? was; got[m.id] = full(m.id, t) ? Math.max(g, Math.min(t, z.b.t[z.last] + DAY)) : g; }
     } remember(S, W); return res;
   }
 
@@ -171,5 +172,5 @@
   const pack = (a, T = Float64Array) => { const u = new Uint8Array(T.from(a).buffer); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, unpack = (s, T = Float64Array) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
   const half = (P) => { const o = new Float64Array((D * (D + 1)) / 2); let k = 0; for (let a = 0; a < D; a++) for (let b = a; b < D; b++) o[k++] = P[a * D + b]; return o; }, full = (h) => { const P = new Float64Array(D * D); let k = 0; for (let a = 0; a < D; a++) for (let b = a; b < D; b++) P[a * D + b] = P[b * D + a] = h[k++]; return P; };
 
-  const api = { DAY, CLASS, GROUPS, MARKETS, of, WAYS, KEYS, TRIP, NEED, LIMIT, RISK, FIRST, night, prep, run, trades, start, morning, sameTrade, around, one, survey, align, isNew, follow, catchUp, remember, weekday, book, passed, brain, choose, trigger, left, pack, unpack, half, full, clamp }; root.PilotCore = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  const api = { DAY, CLASS, GROUPS, MARKETS, of, WAYS, KEYS, TRIP, trip, NEED, LIMIT, RISK, FIRST, night, prep, run, trades, start, morning, sameTrade, around, one, survey, align, isNew, follow, catchUp, remember, weekday, book, passed, brain, choose, trigger, left, pack, unpack, half, full, clamp }; root.PilotCore = api; if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

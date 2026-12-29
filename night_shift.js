@@ -10,7 +10,7 @@
  *
  * Every subject has an exam on days it had not seen. Only a passed exam may change something, and it may only make things smaller:
  * skip a setup or cut the size. No lesson can raise the risk, move a stop or switch a rule off.
- * It starts with tested cases (night_school.js: four years of the coins, ten to twelve weeks of the other markets) and adds your own days.
+ * It starts with tested cases (night_school.js: gold, the Nasdaq and Bitcoin since 2019) and adds your own days.
  */
 (function (root) {
   'use strict';
@@ -89,6 +89,8 @@
   const CASE = 18, ROOM = { m: 9, tf: 5, ses: 12, model: 8, raid: 24 };
   /* a result in two letters: -2R to +7R by the hundredth. A price can jump over a stop, so bigger losses go on top in steps of 0.05R */
   const packR = (r) => (r < -2 ? 900 + Math.min(395, Math.round((-r - 2) * 20)) : Math.min(899, (r + 2) * 100)), openR = (v) => (v >= 900 ? -2 - (v - 900) / 20 : v / 100 - 2);
+  /* older levels are put together, or every weekday would be a pile of its own */
+  const levelName = (n) => { const e = /high/i.test(n) ? 'High' : 'Low'; return /^\d+[- ]day /.test(n) ? `${e} of 20 days or more` : / of \w+day$/.test(n) ? `${e} two or three days old` : n; };
   function packCases(rows, words) {
     let out = ''; const at = (k, v) => { let i = words[k].indexOf(v); if (i < 0) { words[k].push(v); i = words[k].length - 1; } return i; };
     for (const x of rows) { if (Object.entries(ROOM).some(([k, n]) => words[k].length >= n && !words[k].includes(x[k] || ''))) continue; const t = Math.round(x.t / 3e5), c = [[at('m', x.m), 9], [at('tf', x.tf), 5], [at('ses', x.ses), 12], [at('model', x.model), 8], [at('raid', x.raid || ''), 24], [x.side > 0 ? 1 : 0, 2], [Math.sign(x.up) + 1, 3]].reduce((a, [v, n]) => a * n + v, 0); out += b36(t, 5) + b36((x.end - x.t) / 3e5, 3) + b36(c, 4) + b36(x.cost * 1000, 2) + b36(x.vol * 100, 2) + b36(packR(x.r), 2); }
@@ -111,7 +113,7 @@
     return out;
   }
 
-  const Core = { CASE, review, bans, banned, setupExam, feeExam, mood, dayFacts, packCases, openCases, packMoves, openMoves, join, reactions, FACTS, KEYS, cap };
+  const Core = { CASE, review, bans, banned, setupExam, feeExam, mood, dayFacts, packCases, openCases, packMoves, openMoves, join, reactions, levelName, FACTS, KEYS, cap };
   root.NightCore = Core; if (typeof module !== 'undefined' && module.exports) module.exports = Core;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -120,7 +122,7 @@
   'use strict';
   if (typeof window === 'undefined' || !window.App || !window.NIGHT_SCHOOL || !window.RangeEngine) return;
   const A = window.App, E = window.ICTEngine, F = window.Feeds, R = window.RangeEngine, K = window.NightCore, S = window.NIGHT_SCHOOL, { read, write, wait, copy, live } = A, DAY = 864e5, Q = 9e5;
-  const KEY = { cases: 'ict_v5_cases', moves: 'ict_v5_moves', night: 'ict_v5_night' }, FEE = 0.1, TF = [['15m', 15], ['5m', 5], ['1h', 60]];
+  const KEY = { cases: 'ict_v8_cases', moves: 'ict_v5_moves', night: 'ict_v5_night' }, FEE = 0.1, TF = [['15m', 15], ['5m', 5], ['1h', 60]];
   const WIDE = { ...E.DEFAULTS, killzoneOnly: false, lunchBlock: false, openWait: false, onePerDay: false, minScore: 60 }; /* it looks at every setup of every hour, also those the desk would never show */
   const kindOf = (id) => (id === 'PAXGUSDT' ? 'metal' : (F.market(id) || {}).kind || 'crypto'), sizeText = (v) => `${Math.round(v * 100)}%`;
 
@@ -129,12 +131,12 @@
   const seedEnd = Object.fromEntries(Object.entries(S.moves).map(([id, p]) => { const l = K.openMoves(p); return [id, l.length ? l[l.length - 1].t : 0]; }));
   function load() {
     const c = read(KEY.cases, null), n = read(KEY.night, null), m = read(KEY.moves, null) || {};
-    own = c && typeof c.d === 'string' && c.words && c.upto ? c : { words: copy(S.words), d: '', upto: {} };
-    night = { act: true, size: true, at: 0, nights: [], range: {}, graded: {}, react: {}, state: null, run: null, ...(n && typeof n === 'object' ? n : {}) };
+    own = c && typeof c.d === 'string' && c.words && c.upto ? c : { words: copy(S.words), d: '', upto: {} }; if (own.d && own.base !== S.made) own.d = K.packCases(K.openCases(own.d, own.words, kindOf).filter((x) => x.end > S.upto), own.words); own.base = S.made; /* days the new base knows already */
+    night = { act: true, size: true, at: 0, nights: [], range: {}, graded: {}, react: {}, state: null, run: null, ...(n && typeof n === 'object' ? n : {}) }; if (night.base !== S.made) { night.base = S.made; night.state = null; night.run = null; night.range = {}; night.graded = {}; night.react = {}; } /* a new base: its lessons are not news */
     mem = {}; for (const x of F.MARKETS) mem[x.id] = K.openMoves(m[x.id] || S.moves[x.id]); rowsNow = book = null; fits.clear();
   }
   const keep = () => write(KEY.night, night);
-  const rows = () => rowsNow || (rowsNow = K.openCases(S.cases, S.words, kindOf).concat(K.openCases(own.d, own.words, kindOf)).filter((x) => Number.isFinite(x.r) && x.t > 0 && x.m).sort((a, b) => a.end - b.end));
+  const rows = () => { if (rowsNow) return rowsNow; const seen = new Set(), first = (x) => { const k = `${x.m}|${x.tf}|${x.t}|${x.side}`; return !seen.has(k) && seen.add(k); }; /* the same setup in the base and in your own days counts once */ return (rowsNow = K.openCases(S.cases, S.words, kindOf).concat(K.openCases(own.d, own.words, kindOf)).filter((x) => Number.isFinite(x.r) && x.t > 0 && x.m && first(x)).sort((a, b) => a.end - b.end)); };
   /* all lessons and exams, worked out again whenever new cases came in */
   function exam() { if (!book) { const r = rows(), v = K.review(r); book = { n: r.length, own: own.d.length / K.CASE, review: v, setups: K.setupExam(r), fees: K.feeExam(r) }; } return book; }
 
@@ -169,7 +171,7 @@
     if (!night.act) return []; const x = exam(), out = []; if (x.fees.pass) out.push({ id: 'fee', text: `Skips setups that pay more than ${sizeText(FEE)} of their risk in fees` });
     if (x.setups.pass) for (const l of K.bans(x.review)) out.push({ id: l.id, text: `Skips: ${l.name}` }); return out;
   }
-  const factsOf = (g, m, tf, d1) => { const s = g.side === 'BULL' ? 1 : -1, d = K.dayFacts(d1, g.time); return { t: g.time, end: g.endedAt, m: m.id, kind: kindOf(m.id), tf, ses: g.session, model: g.model, raid: (g.raid && (g.raid.name || g.raid)) || '', side: s, up: d.up * s, cost: g.costR, vol: d.vol, r: g.r, wd: E.ny(g.time).wd }; };
+  const factsOf = (g, m, tf, d1) => { const s = g.side === 'BULL' ? 1 : -1, d = K.dayFacts(d1, g.time); return { t: g.time, end: g.endedAt, m: m.id, kind: kindOf(m.id), tf, ses: g.session, model: g.model, raid: K.levelName((g.raid && (g.raid.name || g.raid)) || ''), side: s, up: d.up * s, cost: g.costR, vol: d.vol, r: g.r, wd: E.ny(g.time).wd }; };
   function veto(g, m = live.m, tf = live.tf) {
     if (!night.act || !g) return null; const x = exam(); if (x.fees.pass && g.costR > FEE) return `Lesson: fees would eat ${sizeText(g.costR)} of the risk, so this setup is skipped`;
     if (x.setups.pass) { const q = F.quotes.get(m.id), l = K.banned(factsOf(g, m, F.TF[tf] / 6e4, (q && q.days) || []), K.bans(x.review)); if (l) return `Lesson: “${l.name}” did worse in old and in new cases, so this setup is skipped`; } return null;
@@ -189,7 +191,7 @@
   async function one(m, run) {
     const cases = [], upto = {}; let sweeps = [], list = null;
     for (const [tf, mins] of TF) {
-      const p = await F.pack(m.id, tf, { rank: 3 }), ms = F.TF[tf], shut = F.closed(p.bars, ms, p.asOf), key = `${m.id}|${tf}`, from = own.upto[key] || S.upto; if (shut.length < 150) continue;
+      const p = await F.pack(m.id, tf, { rank: 3 }), ms = F.TF[tf], shut = F.closed(p.bars, ms, p.asOf), key = `${m.id}|${tf}`, from = Math.max(own.upto[key] || 0, S.upto); if (shut.length < 150) continue;
       const e = E.create({ id: m.id, tfMs: ms, kind: m.kind, cost: m.cost, settings: WIDE, feed: p.feed, htf: p.htf, daily: p.daily, corr: p.corr, first: p.first, events: A.events(m.id) });
       if (tf === '15m') { sweeps = K.reactions(e, shut, from); list = K.join(mem[m.id] || [], R.moves(shut)); lastBar[m.id] = shut[shut.length - 1]; } else for (let i = 0; i < shut.length; i++) { e.push(shut[i]); if (i % 150 === 149) await wait(0); }
       const t0 = shut[100].time, d1 = (F.quotes.get(m.id) || {}).days || p.daily.bars; for (const g of e.signals) if (g.st === 'DONE' && g.endedAt > from && g.time > t0 && Number.isFinite(g.r)) cases.push(factsOf(g, m, mins, d1));
@@ -197,7 +199,7 @@
     }
     /* everything of this market is saved together, so a closed page never counts anything twice */
     own.d += K.packCases(cases.sort((a, b) => a.end - b.end), own.words); if (own.d.length > 12000 * K.CASE) own.d = own.d.slice(-12000 * K.CASE); Object.assign(own.upto, upto); run.n += cases.length;
-    for (const s of sweeps) { const a = night.react[s.name] || (night.react[s.name] = [0, 0]); a[0]++; a[1] += s.turned; run.sw++; run.st += s.turned; }
+    for (const s of sweeps) { const n = K.levelName(s.name), a = night.react[n] || (night.react[n] = [0, 0]); a[0]++; a[1] += s.turned; run.sw++; run.st += s.turned; }
     if (list) { const { g, last } = grade(m.id, list); night.graded[m.id] = last; const a = night.range[m.id] || (night.range[m.id] = [0, 0, 0, 0]); g.forEach((v, i) => { a[i] += v; run.g[i] += v; }); mem[m.id] = list; }
     run.done.push(m.id); night.run = run; write(KEY.cases, own); write(KEY.moves, Object.fromEntries(F.MARKETS.map((x) => [x.id, K.packMoves(mem[x.id] || [])]))); keep(); rowsNow = book = null; fits.delete(m.id);
   }
@@ -207,7 +209,7 @@
     try {
       for (const m of todo) { busy.i++; busy.name = m.name; A.emit('night', 'step'); try { await one(m, run); } catch (e) { console.warn('night shift', m.id, e.message); } await wait(700); }
       if (run.done.length >= Math.min(6, F.MARKETS.length)) {
-        const now = exam().review.lessons, ch = now.filter((l) => night.state[l.id] && night.state[l.id] !== l.state && (l.state === 'proven' || l.state === 'dropped')).map((l) => [l.state, l.name]), sz = {}, last = night.nights[night.nights.length - 1]; for (const m of F.MARKETS) { const q = mood(m.id); if (q) sz[m.id] = q.last; }
+        const now = exam().review.lessons, was = night.state || {}, ch = now.filter((l) => was[l.id] && was[l.id] !== l.state && (l.state === 'proven' || l.state === 'dropped' || was[l.id] === 'proven')).map((l) => [l.state === 'proven' || l.state === 'dropped' ? l.state : 'open', l.name, l.worse ? 1 : 0]), sz = {}, last = night.nights[night.nights.length - 1]; for (const m of F.MARKETS) { const q = mood(m.id); if (q) sz[m.id] = q.last; }
         const rep = { t: F.now(), cut, n: run.n, k: run.done.length, g: run.g, sw: run.sw, st: run.st, ch, sz, all: exam().n }; if (last && last.cut === cut) { rep.n += last.n; rep.sw += last.sw; rep.st += last.st; rep.g = rep.g.map((v, i) => v + last.g[i]); rep.ch = last.ch.concat(ch); night.nights.pop(); }
         night.nights.push(rep); night.nights = night.nights.slice(-400); night.state = Object.fromEntries(now.map((l) => [l.id, l.state])); night.at = rep.t; night.run = null; ok = keep();
       }

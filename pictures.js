@@ -8,7 +8,7 @@
 window.Pictures = (function () {
   'use strict';
   const A = window.App, { clamp } = A, TAU = Math.PI * 2, FAR = 5000, hosts = new Set(), rgb = (s) => (/^#[0-9a-f]{6}$/i.test(s) ? [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)).join() : '128,128,128');
-  function tone() { const L = window.Look, n = L.now(), css = L.css; return { wire: n.art === 'wire', night: !n.bright, ink: css('--text'), soft: css('--muted'), dim: css('--soft'), line: css('--line'), off: css('--off'), down: css('--down'), wall: n.ground, face: n.face || n.ground, pin: n.pin || ['#8a9096', '#22262a', '#07090b'], font: L.font }; }
+  function tone(h) { const L = window.Look, n = L.now(), go = n.art === 'wire' && !!(h && h.closest('.dt[data-tone="go"]')) /* the card of a step turns day into night */, css = go ? (k) => getComputedStyle(h).getPropertyValue(k).trim() : L.css; return { wire: n.art === 'wire', night: !n.bright !== go, ink: css('--text'), soft: css('--muted'), dim: css('--soft'), line: css('--line'), off: css('--off'), down: css('--down'), wall: n.ground, face: n.face || n.ground, pin: n.pin || ['#8a9096', '#22262a', '#07090b'], font: L.font }; }
 
   /* ============================================================ the sheet: a canvas under the words of its host, on whole pixels of the screen. bleed: how far light and shadow may reach over the edge */
   const size = new ResizeObserver((l) => { for (const { target: h } of l) if (h._pic && (h._pic.w !== h.clientWidth || h._pic.h !== h.clientHeight)) draw(h); });
@@ -17,7 +17,7 @@ window.Pictures = (function () {
     const p = host._pic, w = host.clientWidth, h = host.clientHeight; if (!p) return; p.w = w; p.h = h; if (!w || !h) return;
     const B = p.bleed, d = Math.min(3, window.devicePixelRatio || 1), r = host.getBoundingClientRect(), W = Math.round((w + 2 * B) * d), H = Math.round((h + 2 * B) * d), cv = p.cv, on = (v) => Math.round(v * d) / d - v;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } Object.assign(cv.style, { left: `${(on(r.left - B) - B).toFixed(3)}px`, top: `${(on(r.top + scrollY - B) - B).toFixed(3)}px`, width: `${W / d}px`, height: `${H / d}px` });
-    const c = cv.getContext('2d'); if (!c) return; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(d, 0, 0, d, B * d, B * d); p.paint(c, w, h, tone(), d, B);
+    const c = cv.getContext('2d'); if (!c) return; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(d, 0, 0, d, B * d, B * d); p.paint(c, w, h, tone(host), d, B);
   }
   function sheet(host, paint, bleed = 0, stamp = null) {
     let p = host._pic; if (p && stamp != null && p.stamp === stamp && p.cv.parentNode === host && p.w === host.clientWidth && p.h === host.clientHeight) return; if (!p) { p = host._pic = { cv: document.createElement('canvas'), w: 0, h: 0 }; p.cv.className = 'pic'; p.cv.setAttribute('aria-hidden', 'true'); hosts.add(host); size.observe(host); view.observe(host); }
@@ -77,12 +77,12 @@ window.Pictures = (function () {
     c.save(); c.beginPath(); c.rect(-B, -B, W + 2 * B, y0 + B); c.clip();
     for (const { x, v } of at) for (const [rx, ry, a] of T.night ? [[5.2, 2.3, 0.2], [2.7, 1.25, 0.34], [1.35, 0.5, 0.6], [0.95, 0.12, 0.9]] : [[4.6, 2, 0.75], [2.4, 1.15, 0.9], [1.3, 0.45, 1]]) { const w = rx * R, h = ry * R * (0.5 + 0.5 * v); c.save(); c.translate(x, y0); c.scale(1, h / w); const g = c.createRadialGradient(0, 0, 0, 0, 0, w); for (const [t, k] of [[0, 1], [0.2, 0.74], [0.42, 0.38], [0.68, 0.12], [1, 0]]) g.addColorStop(t, `rgba(${lamp},${(a * v * k).toFixed(4)})`); c.fillStyle = g; c.fillRect(-w, -w, w * 2, w); c.restore(); }
     c.restore(); if (T.night) dust(c, -B, -B, W + 2 * B, y0 + B);
+    /* the edge itself, behind the discs that have risen, so it never runs through a number */
+    { const g = c.createLinearGradient(0, 0, W, 0), base = T.night ? 0.1 : 0.16, ink = T.night ? '255,236,214' : rgb(T.ink); g.addColorStop(0, `rgba(${ink},0)`); at.forEach(({ x, v }) => { const e = (R * 1.5) / W, t = x / W; g.addColorStop(clamp(t - e, 0.001, 0.999), `rgba(${ink},${base})`); g.addColorStop(t, `rgba(${ink},${base + (T.night ? 0.9 : 0.8) * v})`); g.addColorStop(clamp(t + e, 0.001, 0.999), `rgba(${ink},${base})`); }); g.addColorStop(1, `rgba(${ink},0)`); c.fillStyle = g; c.fillRect(0, y0, W, Math.max(1, Math.round(1.3 * d)) / d); }
     for (const { m, x, y, v } of at) { if (m.gap > 0) disc(c, x, y, R, T, d, { v: T.night ? 0 : 0.3 }); else disc(c, x, y, R, T, d, { v: 1 }); if (m.gap > 0 && T.night) { c.save(); ring(c, x, y, R); c.clip(); const g = c.createRadialGradient(x, y - R * 1.02, 0, x, y - R * 1.02, R * 1.5); g.addColorStop(0, `rgba(${lamp},${0.3 * v})`); g.addColorStop(1, `rgba(${lamp},0)`); c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); c.restore(); const q = c.createLinearGradient(x, y - R, x, y + R * 0.2); q.addColorStop(0, `rgba(255,236,214,${0.16 + 0.8 * v})`); q.addColorStop(1, 'rgba(255,236,214,0)'); c.strokeStyle = q; c.lineWidth = 1.3; ring(c, x, y, R - 0.6); c.stroke(); } }
-    /* the edge itself */
-    const g = c.createLinearGradient(0, 0, W, 0), base = T.night ? 0.1 : 0.16, ink = T.night ? '255,236,214' : rgb(T.ink); g.addColorStop(0, `rgba(${ink},0)`); at.forEach(({ x, v }) => { const e = (R * 1.5) / W, t = x / W; g.addColorStop(clamp(t - e, 0.001, 0.999), `rgba(${ink},${base})`); g.addColorStop(t, `rgba(${ink},${base + (T.night ? 0.9 : 0.8) * v})`); g.addColorStop(clamp(t + e, 0.001, 0.999), `rgba(${ink},${base})`); }); g.addColorStop(1, `rgba(${ink},0)`); c.fillStyle = g; c.fillRect(0, y0, W, Math.max(1, Math.round(1.3 * d)) / d);
     c.textAlign = 'center'; c.textBaseline = 'middle'; for (const { m, x, y } of at) { c.fillStyle = T.ink; c.font = `400 ${Math.round(clamp(R * 0.44, 13, 24))}px ${T.font}`; c.fillText(share(m.gap), x, y + (m.gap > 0 && y - R < y0 ? R * 0.1 : 0) + 1); }
   }
-  function climb(host, l) { sheet(host, (c, W, H, T, d, B) => (T.wire ? climbWire : climbHalo)(c, W, H, T, d, l, B), 60, l.map((m) => `${m.id}${m.need}|${m.gap.toFixed(4)}|${m.line.length}`).join()); }
+  function climb(host, l) { sheet(host, (c, W, H, T, d, B) => (T.wire ? climbWire : climbHalo)(c, W, H, T, d, l, B), 60, l.map((m) => `${m.id}${m.need}|${m.gap.toFixed(4)}|${m.line.length}`).join() + (host.closest('.dt[data-tone="go"]') ? ' go' : '')); }
 
   /* ============================================================ the years: a long curve as one wire, or as a horizon with the light behind it.
      The light is full at a new high and fades in every fall. v: the values, lead: how far it comes from outside of the picture */

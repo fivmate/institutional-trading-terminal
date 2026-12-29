@@ -51,10 +51,10 @@
     BPR: ['BPR', 'Balanced price range', 'Two opposite gaps cover the same prices.'],
     VI: ['VI', 'Volume imbalance', 'The candle bodies do not touch, only the wicks do.'],
     UNI: ['Unicorn', 'Unicorn', 'A breaker and a gap at the same price.'],
-    OB: ['OB', 'Order block', 'The last opposite candles before a strong move.'],
+    OB: ['OB', 'Order block', 'The last opposite candles before a strong move. It holds until a candle closes beyond its middle.'],
     BRK: ['Breaker', 'Breaker block', 'Liquidity was taken, then price closed back through this candle.'],
     PROP: ['Propulsion', 'Propulsion block', 'A candle that used an order block and pushed away again.'],
-    REJ: ['Rejection', 'Rejection block', 'Long wicks at a turning point.'],
+    REJ: ['Rejection', 'Rejection block', 'A long wick at an old high or low. The line stands where the candle bodies ended.'],
     SUSP: ['Suspension', 'Suspension block', 'One candle with a body gap on both sides.']
   };
   const GAPS = new Set(['FVG', 'IFVG', 'BPR', 'VI', 'UNI']);
@@ -135,7 +135,7 @@
       return i + Math.min(1, (t - B[i].time) / s.tfMs);
     }
     function tAt(i) { const B = s.bars, n = B.length; if (!n) return 0; if (i < 0) return B[0].time + i * s.tfMs; if (i >= n - 1) return B[n - 1].time + (i - n + 1) * s.tfMs; const k = Math.floor(i); return B[k].time + (i - k) * s.tfMs; }
-    const money = (p) => p.toLocaleString('en-US', { minimumFractionDigits: s.digits, maximumFractionDigits: s.digits });
+    let coin = null, coinOf = -1; const money = (p) => { if (coinOf !== s.digits) { coinOf = s.digits; coin = new Intl.NumberFormat('en-US', { minimumFractionDigits: coinOf, maximumFractionDigits: coinOf }); } return coin.format(p); };
     const want = () => { if (!raf) raf = requestAnimationFrame(draw); }; let boxed = '', asked = new Map();
 
     /* the browser tells how many real pixels lie under the chart. So one drawn pixel is always one screen pixel, also when Windows enlarges everything to 125% or 150% */
@@ -162,19 +162,19 @@
 
     /* small text; keeps a list of used places so words never sit on each other */
     function word(text, x, y, { align = 'left', color = c.ink(0.9), chip = false, plate = false, force = false, hold = false, over = false, most = 0, at = y, id = '' } = {}) { /* at: the height of the thing it belongs to. id: how its place is remembered */
-      const z = s.z, edge = PAD.top - 24, base = PAD.top + s.ph; if (force && at > edge && at < base) y = clamp(y, edge + z / 2 + 5, base - z / 2 - 5); g.font = FONT(c.light || chip ? 500 : 400, z); const w = g.measureText(text).width, x0 = Math.max(chip ? 10 : 6, align === 'right' ? x - w : align === 'center' ? x - w / 2 : most ? Math.min(x, most - w) : x), box = [x0 - 8, y - z / 2 - 5, x0 + w + 8, y + z / 2 + 5];
+      const z = s.z, edge = PAD.top - 24, base = PAD.top + s.ph; if (force && at > edge && at < base) y = clamp(y, edge + z / 2 + 5, base - z / 2 - 5); g.font = FONT(c.light || chip ? 500 : 400, z); const w = g.measureText(text).width, x0 = Math.max(chip ? 10 : 6, Math.min(align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, most ? most - w : 1e9)), box = [x0 - 8, y - z / 2 - 5, x0 + w + 8, y + z / 2 + 5];
       const key = id || text.replace(/[\d.,:]+/g, '#'), old = said.get(key), m = old == null && said.size ? 7 : 0; /* a new word needs a little more room than one that is already there, so words do not flicker */
       if (!force && (y - z / 2 < edge + m / 2 || y + z / 2 > base - m / 2)) return null; /* never half a word at the edge of the chart */
       if (!force && busy.some((b) => (!id || b.id !== id) && !(over && b.sign) && box[0] - m < b[2] && box[2] + m > b[0] && box[1] - m < b[3] && box[3] + m > b[1])) return null;
       const t = performance.now(), t0 = old ?? (said.size ? t : 0), k = calm.matches ? 1 : clamp((t - t0) / 160, 0, 1), was = g.globalAlpha; saying.set(key, t0); if (k < 1) want();
       busy.push(box); const paint = () => { g.globalAlpha = was * k; g.font = FONT(c.light || chip ? 500 : 400, z); g.textBaseline = 'middle'; g.textAlign = 'left'; /* a dark or white chip behind order words, a quiet plate for the names of zones, for all others only a soft edge in the colour of the ground */
       if (chip) { g.fillStyle = c.chip; g.beginPath(); g.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 8); g.fill(); } else if (plate) { g.fillStyle = c.halo; g.beginPath(); g.roundRect(x0 - 6, y - z / 2 - 2, w + 12, z + 5, 5); g.fill(); } else { g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = c.halo; g.strokeText(text, Math.round(x0 * s.dpr) / s.dpr, Math.round((y + 1) * s.dpr) / s.dpr); }
-      g.fillStyle = color; print(text, x0, y + 1); g.globalAlpha = was; }; if (hold) tags.push(paint); else paint(); return box;
+      g.fillStyle = color; print(text, x0, y + 1); g.globalAlpha = was; }; if (hold === 'low') plain.push(paint); else if (hold) tags.push(paint); else paint(); return box;
     }
     /* ---------------------------------------------------------- names keep away from the candles.
        A name looks for a free place beside its line and remembers the candle it stands at. While the chart is moved the name travels with that candle, so nothing jumps.
        When the chart rests, a name that got a candle in its way looks again. Without a free place it is not written; the line still tells it at the pointer */
-    const spots = new Map(), turn = {}; let still = true, stirred = 0, stood = '', calmly = 0;
+    const plain = [] /* plates that lie over the lines, but under the words of a plan */, spots = new Map(), turn = {}; let still = true, stirred = 0, stood = '', calmly = 0;
     /* the chart rests when nothing has moved for a moment. The first picture of a market counts as rest */
     function rest(jumped) { const k = [s.step, X(s.bars.length - 1), s.lo, s.hi, s.pw, s.ph].join(), t = performance.now(); if (k !== stood) { if (stood) stirred = t; stood = k; } s.still = still = jumped || !said.size || t - stirred > 180; if (!still) { clearTimeout(calmly); calmly = setTimeout(want, 190); } }
     /* the arrows of the study signals and the signs of a sweep have their fixed place. Names go around them */
@@ -224,7 +224,7 @@
     }
 
     /* ---------------------------------------------------------- scales */
-    function ticks(lo, hi, n) { const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p, st = (f < 1.5 ? 1 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * p, out = []; if (st > 0) for (let v = Math.ceil(lo / st) * st, i = 0; v <= hi && i < 200; i++, v += st) out.push(v); return out; }
+    function ticks(lo, hi, n) { const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p, st = (f < 1.5 ? 1 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * p, out = []; if (st > 0) for (let v = Math.ceil(lo / st) * st, i = 0; v <= hi && i < 200; i++, v += st) out.push(v + 0); return out; }
     function fit() {
       const n = s.bars.length; s.a = clamp(Math.floor(I(0)), 0, n - 1); s.b = clamp(Math.ceil(I(s.pw)), 0, n - 1); if (!s.auto || (act && act.type === 'draft')) { s.snap = false; return; } /* the scale is in your hands */
       let lo = Infinity, hi = -Infinity; for (let i = s.a; i <= s.b; i++) { const b = s.bars[i]; if (b.high > hi) hi = b.high; if (b.low < lo) lo = b.low; }
@@ -300,7 +300,8 @@
           slab(l, y0, w, sh, col, z.kind === 'UNI' ? 1.5 : z.kind === 'FVG' ? 1 : 0.7);
           if (z.kind === 'IFVG') { g.save(); g.beginPath(); g.rect(l, y0, w, sh); g.clip(); g.strokeStyle = tint(col, 0.22); g.lineWidth = 1; g.beginPath(); for (let q = l - sh; q < l + w; q += 9) { g.moveTo(q, y1); g.lineTo(q + sh, y0); } g.stroke(); g.restore(); }
           if (sh > 22 && ym > y0 && ym < y1) line(l, crisp(ym), xr, crisp(ym), tint(col, 0.35), 1, [2, 5]);
-        } else { slab(l, y0, w, sh, col, 0.4); if (x0 >= 0) { g.fillStyle = tint(col, 0.9); g.beginPath(); g.roundRect(x0, y0, 3, sh, 1.5); g.fill(); } }
+        } else if (z.kind === 'REJ') { const yr = crisp(clamp(Y(z.s > 0 ? z.top : z.bottom), PAD.top, end)); line(l, yr, xr, yr, tint(col, 0.75), 1.2); if (x0 >= 0) { g.fillStyle = tint(col, 0.5); g.beginPath(); g.roundRect(x0, y0, 2, sh, 1); g.fill(); } /* only the edge of the bodies counts, the wick is the short bar at its beginning */
+        } else { slab(l, y0, w, sh, col, 0.4); if (z.kind === 'OB' && sh > 22 && ym > y0 && ym < y1) line(l, crisp(ym), xr, crisp(ym), tint(col, 0.35), 1, [2, 5]); if (x0 >= 0) { g.fillStyle = tint(col, 0.9); g.beginPath(); g.roundRect(x0, y0, 3, sh, 1.5); g.fill(); } }
         const w1 = s.wave, yc = (y0 + y1) / 2, off = w1 && yc > w1.y0 - 12 && yc < w1.y1 + 12; if (sh >= s.z + 3) late.push(() => put(ZONE[z.kind][1], `zone|${z.kind}|${z.t}|${z.s}`, [yc], function* (w) { if (!off) for (let d = 12; s.pw - d - w > l + 12; d += 12) yield [s.pw - d - w, 0, d]; else for (let x = Math.max(18, l + 12); x + w + 14 <= w1.x; x += 8) yield [x, 0]; }, { color: col, plate: true, hold: true })); /* a thin zone tells its name when the pointer is on it */
         s.hits.push({ x0: l, y0: y0 - 3, x1: xr, y1: y1 + 3, title: `${ZONE[z.kind][1]}, ${z.s > 0 ? 'buy side' : 'sell side'}`, text: `${money(z.bottom)} to ${money(z.top)}${z.deep ? `, ${Math.round(z.deep * 100)}% filled` : ''}. ${ZONE[z.kind][2]}` });
       }
@@ -309,17 +310,22 @@
       if (!s.layers.first || !s.view || s.tfMs > 9e5) return; const today = E.nyDay(last().time);
       for (const f of s.view.first) { if (f.second || E.nyDay(f.t) < today - 1) continue; const x0 = X(iAt(f.t)) - s.step / 2, x1 = Math.min(s.pw - 4, X(iAt(E.nyAt(E.nyDay(f.t), 960)))), yt = Y(f.top), yb = Math.max(yt + 2, Y(f.bottom)); if (x1 < 0 || x0 > s.pw || yb < PAD.top + 4 || yt > PAD.top + s.ph - 4) continue; const y0 = Math.max(PAD.top, yt), y1 = Math.min(PAD.top + s.ph, yb); g.fillStyle = tint(paintOf('first', 'box'), 0.08); g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeStyle = tint(paintOf('first', 'box'), 0.6); g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(crisp(x0), crisp(y0), x1 - x0, y1 - y0); g.setLineDash([]); late.push(() => put(`First gap ${s.opts.timezone === 'America/New_York' ? '' : 'NY '}${f.win}`, `first|${f.t}`, [y0 - 11, y1 + 11], along(x0 + 6, Math.max(x1, x0 + 160)), { color: paintOf('first', 'box'), plate: true, hold: true })); s.hits.push({ x0, y0: y0 - 3, x1, y1: y1 + 3, title: `First presented gap after ${f.win}${s.opts.timezone === 'America/New_York' ? '' : ' New York time'}`, text: `${money(f.bottom)} to ${money(f.top)}. The first clear 1 minute gap after the window opens.` }); }
     }
+    /* working days from day a to day b */
+    const worked = (a, b) => { let n = 0; for (let d = a + 1; d <= b; d++) { const w = (((d + 4) % 7) + 7) % 7; if (w > 0 && w < 6) n++; } return n; };
     /* named price lines end at the right side; when two are too close the more important one is written */
     function levels() {
       const v = s.view, L = v && v.levels, out = [], add = (name, p, t, col, pri, dash, more) => { if (p != null && Number.isFinite(p)) out.push({ name, p, t, col, pri, dash, more }); }; if (!L) return; const O = L.opens, lvH = paintOf('levels', 'up'), lvL = paintOf('levels', 'down'), ip = paintOf('ipda', 'line'), rg = paintOf('ranges', 'line'), gp = paintOf('gaps', 'box'), ot = paintOf('ote', 'box');
       if (s.layers.levels) { if (L.pd) { add('Yesterday’s high', L.pd.hi, L.pd.hiT, lvH, 9); add('Yesterday’s low', L.pd.lo, L.pd.loT, lvL, 9); } if (L.pw) { add('Last week’s high', L.pw.hi, L.pw.hiT, lvH, 8); add('Last week’s low', L.pw.lo, L.pw.loT, lvL, 8); } if (L.pm) { add('Last month’s high', L.pm.hi, L.pm.hiT, lvH, 8); add('Last month’s low', L.pm.lo, L.pm.loT, lvL, 8); } }
       /* round prices: .00, and .20, .50, .80 between them. On a wide chart the steps get ten times bigger until the lines have room */
       if (s.layers.figures) {
-        let st = 10 ** (Math.floor(Math.log10(last().close)) - 2); const k = s.ph / (s.hi - s.lo); while (st * k < 56) st *= 10; const all = st * k >= 130, t = tAt(s.a), n0 = Math.floor(s.lo / st), n1 = Math.ceil(s.hi / st);
+        let st = 10 ** (Math.floor(Math.log10(last().close)) - 2); if (s.kind === 'index' && last().close > 1000) st = Math.max(st, 100); /* the lessons count an index in steps of 100 points */ const k = s.ph / (s.hi - s.lo); while (st * k < 56) st *= 10; const all = st * k >= 130, t = tAt(s.a), n0 = Math.floor(s.lo / st), n1 = Math.ceil(s.hi / st);
         for (let n = n0; n <= n1; n++) for (const [f, name, pri] of all ? [[0, 'Big figure', 2], [0.5, 'Mid figure', 1], [0.2, '20 level', 0], [0.8, '80 level', 0]] : [[0, 'Big figure', 2], [0.5, 'Mid figure', 1]]) add(name, +((n + f) * st).toPrecision(12), t, paintOf('figures', 'line'), pri, f ? [1.5, 5] : [1.5, 2.5], 'fig');
       }
       if (s.layers.po3) { const o = (k, name, pri) => O[k] && add(name, O[k].p, O[k].t, paintOf('po3', 'line'), pri, [6, 4]); const ny = (n) => (s.opts.timezone === 'America/New_York' ? n : `NY ${n.charAt(0).toLowerCase()}${n.slice(1)}`); o('midnight', ny('Midnight open'), 7); o('o830', ny('08:30 open'), 5); o('o930', ny('09:30 open'), 5); o('o1330', ny('13:30 open'), 4); o('week', 'Week open', 4); o('month', 'Month open', 3); }
-      if (s.layers.ranges) { for (const [k, n] of [['asia', 'Asia'], ['london', 'London'], ['nyam', 'Morning'], ['lunch', 'Lunch'], ['mor', 'Midnight range'], ['or30', 'Opening range']]) { const r = L.sess[k]; if (r) { add(`${n} high`, r.hi, r.hiT, rg, 6); add(`${n} low`, r.lo, r.loT, rg, 6); } } for (const [k, n] of [['cbdr', 'CBDR'], ['flout', 'Flout']]) { const r = L[k]; if (r) { add(`${n} high`, r.hi, r.hiT, rg, 4, [2, 3]); add(`${n} low`, r.lo, r.loT, rg, 4, [2, 3]); } } if (L.adr) { add('5-day range top', L.adr.hi, last().time, rg, 3, [2, 3]); add('5-day range bottom', L.adr.lo, last().time, rg, 3, [2, 3]); } }
+      if (s.layers.ranges) { for (const [k, n] of [['asia', 'Asian'], ['london', 'London'], ['pre', 'Pre-market'], ['nyam', 'Morning'], ['lunch', 'Lunch'], ['mor', 'Midnight range'], ['or30', 'Opening range']]) { const r = L.sess[k]; if (r) { add(`${n} high`, r.hi, r.hiT, rg, 6); add(`${n} low`, r.lo, r.loT, rg, 6); } } for (const [k, n] of [['cbdr', 'CBDR'], ['flout', 'Flout']]) { const r = L[k]; if (r) { add(`${n} high`, r.hi, r.hiT, rg, 4, [2, 3]); add(`${n} low`, r.lo, r.loT, rg, 4, [2, 3]); } } if (L.adr) { add('5-day range top', L.adr.hi, last().time, rg, 3, [2, 3]); add('5-day range bottom', L.adr.lo, last().time, rg, 3, [2, 3]); } }
+      /* each of the last three days: yesterday stands in its own layer, the two days before it here */
+      if (s.layers.ipda && s.tfMs < DAY) for (const r of (L.past || []).slice(1)) { const n = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][(((r.day + 4) % 7) + 7) % 7]; add(`${n}’s high`, r.hi, r.hiT, ip, 6, [3, 4]); add(`${n}’s low`, r.lo, r.loT, ip, 6, [3, 4]); }
+      if (s.layers.first && s.tfMs <= 9e5) for (const f of v.first) if (f.win === '09:30' && !f.second && E.nyDay(f.t) < E.nyDay(last().time) - 1 && worked(E.nyDay(f.t), E.nyDay(last().time)) <= 3) add(`First gap of ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][E.ny(f.t).wd]}`, (f.top + f.bottom) / 2, f.t, paintOf('first', 'box'), 5, [2, 4]);
       if (s.layers.ipda) for (const [k, w] of [['hi', 'high'], ['lo', 'low']]) { const m = new Map(); for (const n of [20, 40, 60]) { const r = L.ipda[n]; if (r) m.set(r[k], [...(m.get(r[k]) || []), n]); } for (const [p, n] of m) add(`${n.length > 2 ? '20, 40 and 60' : n.join(' and ')}-day ${w}`, p, L.ipda[n[0]][`${k}T`], ip, 7, [9, 4], 'far'); }
       if (s.layers.gaps) {
         const box = (q, name) => { if (!q) return; const x0 = Math.max(0, X(iAt(q.t))), y0 = Y(q.top), y1 = Math.max(y0 + 1.5, Y(q.bottom)); if (x0 > s.pw || y1 < PAD.top || y0 > PAD.top + s.ph) return; g.fillStyle = tint(gp, 0.13); g.fillRect(x0, y0, s.pw - x0, y1 - y0); line(x0, crisp((y0 + y1) / 2), s.pw, crisp((y0 + y1) / 2), tint(gp, 0.6), 1, [3, 4]); add(name, q.ce, q.t, gp, 5, [3, 4]); s.hits.push({ x0, y0: y0 - 3, x1: s.pw, y1: y1 + 3, title: name, text: `${money(q.bottom)} to ${money(q.top)}, middle ${money(q.ce)}.` }); };
@@ -327,28 +333,28 @@
       }
       if (s.layers.ote && v.ote) { const q = v.ote, x0 = Math.max(0, X(iAt(q.t))), y0 = Math.min(Y(q.a), Y(q.b)), y1 = Math.max(Y(q.a), Y(q.b)); g.fillStyle = tint(ot, 0.14); g.fillRect(x0, y0, s.pw - x0, y1 - y0); add('OTE 0.705', q.mid, q.t, ot, 6, [6, 3]); s.hits.push({ x0, y0, x1: s.pw, y1, title: 'Optimal trade entry', text: `${money(Math.min(q.a, q.b))} to ${money(Math.max(q.a, q.b))}: 62% to 79% back into the last move.` }); }
       if (s.layers.sd && v.sd) for (const q of v.sd.list) add(`Target ${q.k} SD`, q.p, v.sd.t, paintOf('sd', 'line'), q.k === 2 || q.k === 2.5 ? 5 : 2, [2, 4]);
-      out.sort((a, b) => b.pri - a.pri); const used = []; s.marks = [];
-      for (const q of out) {
-        const y = crisp(Y(q.p)); if (y < PAD.top - 6 || y > PAD.top + s.ph) continue; const x0 = clamp(X(iAt(q.t)), 0, s.pw - 60);
-        if (q.more === 'fig') { line(0, y, s.pw, y, tint(q.col, q.pri === 2 ? 0.5 : 0.3), 1, q.dash); if (!used.some((u) => Math.abs(u - y) < 21) && put(`${q.name} ${money(q.p)}`, `level|${q.name}|${q.p}`, [y], along(14, s.pw - 12), { color: isHued('figures', 'line') ? q.col : c.soft })) used.push(y); s.hits.push({ x0: 0, y0: y - 4, x1: s.pw, y1: y + 4, title: q.name, text: `${money(q.p)}. A round price, shown for study.` }); continue; }
-        dots(x0, s.pw, y, tint(q.col, 0.55), q.dash); s.marks.push(q);
-        /* the name stands where the line begins and outside of the candles: above a high, below a low. With no room there it moves along its line to the first free place */
-        if (!used.some((u) => Math.abs(u - y) < 14)) { const d = (/ (low|bottom)$/.test(q.name) ? 1 : -1) * (s.z / 2 + 5); if (put(q.name, `level|${q.name}|${q.p}`, [y + d, y - d], along(x0 + 6, s.pw - 12, true), { color: q.col })) used.push(y); }
-        s.hits.push({ x0, y0: y - 5, x1: s.pw, y1: y + 5, title: q.name, text: money(q.p) });
-      }
       /* a level of the last months is often outside the picture: then it is written at the edge, with its price */
       for (const up of [true, false]) {
         const l = out.filter((q) => q.more === 'far' && (up ? Y(q.p) < PAD.top - 6 : Y(q.p) > PAD.top + s.ph)).sort((a, b) => (up ? a.p - b.p : b.p - a.p)), rows = []; g.font = FONT(500, s.z);
         for (const q of l) { const t = `${q.name} ${money(q.p)}`, r = rows[rows.length - 1]; if (r && g.measureText(`${r}, ${t} ↑`).width < s.pw * 0.62) rows[rows.length - 1] = `${r}, ${t}`; else rows.push(t); }
-        rows.forEach((t, i) => word(`${up ? '↑' : '↓'} ${t}`, 12, up ? PAD.top + 14 + i * 24 : PAD.top + s.ph - 16 - i * 24, { color: ip, chip: true, force: true }));
+        let i = 0; for (const t of rows) { const say = `${up ? '↑' : '↓'} ${t}`, w = g.measureText(say).width + 20, at = () => (up ? PAD.top + 14 + i * 24 : PAD.top + s.ph - 16 - i * 24); while (i < s.ph / 24 - 1 && busy.some((b) => !b.area && !b.sign && b[0] < w && b[1] < at() + 11 && b[3] > at() - 11)) i++; if (i < s.ph / 24 - 1) word(say, 12, at(), { color: ip, chip: true, force: true, hold: 'low' }); i++; }
+      }
+      out.sort((a, b) => b.pri - a.pri); const used = [], goal = s.layers.liq && v.draw ? v.draw.p : NaN; s.marks = [];
+      for (const q of out) {
+        const y = crisp(Y(q.p)); if (y < PAD.top - 6 || y > PAD.top + s.ph) continue; const x0 = clamp(X(iAt(q.t)), 0, s.pw - 60);
+        if (q.more === 'fig') { line(0, y, s.pw, y, tint(q.col, q.pri === 2 ? 0.5 : 0.3), 1, q.dash); if (!used.some((u) => Math.abs(u - y) < 21) && put(`${q.name} ${money(q.p)}`, `level|${q.name}|${q.p}`, [y], along(14, s.pw - 12), { color: isHued('figures', 'line') ? q.col : c.soft, hold: true })) used.push(y); s.hits.push({ x0: 0, y0: y - 4, x1: s.pw, y1: y + 4, title: q.name, text: `${money(q.p)}. A round price, shown for study.` }); continue; }
+        dots(x0, s.pw, y, tint(q.col, 0.55), q.dash); s.marks.push(q);
+        /* the name stands where the line begins and outside of the candles: above a high, below a low. With no room there it moves along its line to the first free place */
+        if (!used.some((u) => Math.abs(u - y) < 14)) { const d = (/ (low|bottom)$/.test(q.name) ? 1 : -1) * (s.z / 2 + 5); if (put(Math.abs(q.p - goal) < 1e-9 ? `${q.name}, next target` : q.name, `level|${q.name}|${q.p}`, [y + d, y - d], along(x0 + 6, s.pw - 12, true), { color: q.col, hold: true })) { used.push(y); q.said = true; } }
+        s.hits.push({ x0, y0: y - 5, x1: s.pw, y1: y + 5, title: q.name, text: money(q.p) });
       }
     }
     function liquidity() {
-      const v = s.view; if (!v || !s.layers.liq) return; const once = new Set(), pools = [...v.pools].sort((a, b) => a.t - b.t).filter((z) => { const k = `${z.name}|${z.p}`; return !once.has(k) && once.add(k); }); /* yesterday’s high can be last week’s high too: once both are old they are one line */ const px = last().close, near = (a) => a.sort((p, q) => Math.abs(p.p - px) - Math.abs(q.p - px)).slice(0, s.opts.allZones ? 14 : 3), xr = X(s.bars.length - 1) + s.step * 2;
+      const v = s.view; if (!v || !s.layers.liq) return; const once = new Set(), pools = [...v.pools].sort((a, b) => b.w - a.w || a.t - b.t).filter((z) => { const k = `${z.s}|${z.p}`; return !once.has(k) && once.add(k); }); /* yesterday’s high can be last week’s high too: once both are old they are one line */ const px = last().close, near = (a) => a.sort((p, q) => Math.abs(p.p - px) - Math.abs(q.p - px)).slice(0, s.opts.allZones ? 14 : 3), xr = X(s.bars.length - 1) + s.step * 2;
       for (const q of [...near(pools.filter((z) => z.p > px && z.w >= 2)), ...near(pools.filter((z) => z.p < px && z.w >= 2))]) {
         const y = crisp(Y(q.p)), x0 = Math.max(0, X(iAt(q.t))); if (y < PAD.top || y > PAD.top + s.ph || x0 > s.pw) continue; const top = q.s < 0, pc = paintOf('liq', top ? 'up' : 'down'), ph = isHued('liq', top ? 'up' : 'down'); line(x0, y, xr, y, tint(pc, ph ? (q.w >= 3 ? 0.85 : 0.55) : q.w >= 3 ? 0.42 : 0.26), 1);
-        const d = (top ? -1 : 1) * (s.z / 2 + 5); if (xr - x0 > 110) put(q.name, `pool|${q.name}|${q.t}`, [y + d, y - d], along(x0 + 11, xr), { color: ph ? pc : c.soft });
-        s.hits.push({ x0, y0: y - 5, x1: xr, y1: y + 5, title: q.name, text: `${money(q.p)}. ${top ? 'Buy stops rest above it.' : 'Sell stops rest below it.'}` });
+        const d = (top ? -1 : 1) * (s.z / 2 + 5); const aim = !!v.draw && v.draw.p === q.p && v.draw.s === q.s; if (xr - x0 > 110 && !(s.marks || []).some((z) => z.said && Math.abs(z.p - q.p) < 1e-9)) put(aim ? `${q.name}, next target` : q.name, `pool|${q.name}|${q.t}`, [y + d, y - d], along(x0 + 11, xr), { color: ph ? pc : c.soft, hold: true });
+        s.hits.push({ x0, y0: y - 5, x1: xr, y1: y + 5, title: q.name, text: `${money(q.p)}. ${top ? 'Buy stops rest above it.' : 'Sell stops rest below it.'}${aim ? ' It is the nearest old price in the direction of the bigger picture.' : ''}` });
       }
       for (const r of v.raids.slice(-14)) {
         const x = X(iAt(r.t)), y = Y(r.p) + (r.s > 0 ? 13 : -13); if (x < -10 || x > s.pw + 10 || y < PAD.top || y > PAD.top + s.ph) continue; const part = r.s > 0 ? 'down' : 'up', col = isHued('liq', part) ? paintOf('liq', part) : side(r.s);
@@ -359,7 +365,7 @@
     function shiftLines() {
       const v = s.view; if (!v || !s.layers.mss) return;
       let left = Math.min(9, v.shifts.length); /* nine lines, but only the newest four say their name */
-      for (const q of v.shifts.slice(-9)) { left--; const x0 = X(iAt(q.from)), x1 = X(iAt(q.t)), y = crisp(Y(q.p)); if (x1 < 0 || x0 > s.pw || y < PAD.top || y > PAD.top + s.ph) continue; const col = sideOf('mss', q.s), strong = q.type === 'MSS'; line(x0, y, x1, y, tint(col, strong ? 0.95 : 0.5), strong ? 1.6 : 1, strong ? null : [2, 3]); if (left < 4) { const d = (q.s > 0 ? -1 : 1) * (s.z / 2 + 4); put(q.type, `shift|${q.type}|${q.t}`, [y + d, y - d], (w) => [0, 1].flatMap((k) => [[(x0 + x1 - w) / 2, k], [x1 - s.step / 2 - 5 - w, k], [x0 + s.step / 2 + 5, k]]), { color: col }); } s.hits.push({ x0: x0 - 3, y0: y - 7, x1: x1 + 3, y1: y + 7, title: strong ? 'Market structure shift' : 'Change in state of delivery', text: `Price closed ${q.s > 0 ? 'above' : 'below'} ${money(q.p)}.` }); }
+      for (const q of v.shifts.slice(-9)) { left--; const x0 = X(iAt(q.from)), x1 = X(iAt(q.t)), y = crisp(Y(q.p)); if (x1 < 0 || x0 > s.pw || y < PAD.top || y > PAD.top + s.ph) continue; const col = sideOf('mss', q.s), strong = q.type === 'MSS'; line(x0, y, x1, y, tint(col, strong ? 0.95 : 0.5), strong ? 1.6 : 1, strong ? null : [2, 3]); if (left < 4) { const d = (q.s > 0 ? -1 : 1) * (s.z / 2 + 4); put(q.type, `shift|${q.type}|${q.t}`, [y + d, y - d], (w) => [0, 1].flatMap((k) => [[(x0 + x1 - w) / 2, k], [x1 - s.step / 2 - 5 - w, k], [x0 + s.step / 2 + 5, k]]), { color: col, hold: true }); } s.hits.push({ x0: x0 - 3, y0: y - 7, x1: x1 + 3, y1: y + 7, title: strong ? 'Market structure shift' : 'Change in state of delivery', text: `Price closed ${q.s > 0 ? 'above' : 'below'} ${money(q.p)}.` }); }
       if (v.smt) { const q = v.smt, x0 = X(iAt(q.t1)), x1 = X(iAt(q.t2)), o = q.s > 0 ? 10 : -10; if (x1 > 0 && x0 < s.pw) { const sc = isHued('mss', q.s > 0 ? 'up' : 'down') ? sideOf('mss', q.s) : c.mid; line(x0, Y(q.p1) + o, x1, Y(q.p2) + o, sc, 1.6); const m = (Y(q.p1) + Y(q.p2)) / 2; put(`SMT with ${q.name}`, `smt|${q.t2}`, [m + o * 2, m + o * 3.4, m - o * 1.2], (w) => [0, 1, 2].flatMap((k) => [[(x0 + x1 - w) / 2, k], [x1 - w, k], [x0, k]]), { color: sc }); } }
     }
 
@@ -379,7 +385,7 @@
 
     /* ---------------------------------------------------------- older candles come from a second source: a thin line shows where it begins */
     function seam() {
-      if (!s.seam) return; const x = crisp(X(iAt(s.seam)) - s.step / 2); if (x < 2 || x > s.pw + 200) return; line(x, PAD.top + 4, x, PAD.top + s.ph, c.ink(0.34), 1, [1, 4]); word('Older candles, second source', x - 10, PAD.top + s.ph - 16, { align: 'right', color: c.ink(0.72) });
+      if (!s.seam) return; const x = crisp(X(iAt(s.seam)) - s.step / 2); if (x < 2 || x > s.pw + 200) return; line(x, PAD.top + 4, x, PAD.top + s.ph, c.ink(0.34), 1, [1, 4]); word('Older candles, second source', Math.min(x, s.pw) - 10, PAD.top + s.ph - 16, { align: 'right', color: c.ink(0.72), hold: true });
     }
 
     /* ---------------------------------------------------------- the expected move: the likely high and low of the next time, and how big the coming candles usually are.
@@ -416,7 +422,7 @@
       /* the two prices. A line outside of the picture leaves its price at the edge */
       const say = `, ${q.shut ? 'first' : 'next'} ${SOON[s.tf]}`, xt = Math.min(xe + 4, s.pw - 6), one = Math.max(1, Math.round(s.dpr)) / s.dpr, o = { align: 'right', color: isHued('range', 'fill') ? paintOf('range', 'fill') : c.ink(0.88), hold: true, plate: true };
       /* long words, or short ones where the long ones would stand on candles */
-      const bare = (t, y) => { g.font = FONT(c.light ? 500 : 400, s.z); const a = xt - g.measureText(t).width - 4; for (let i = Math.min(s.bars.length - 1, Math.ceil(I(xt))); i >= 0 && X(i) > a - s.step / 2; i--) if (Y(s.bars[i].high) < y + 9 && Y(s.bars[i].low) > y - 9) return false; return true; };
+      const bare = (t, y) => { g.font = FONT(c.light ? 500 : 400, s.z); const a = xt - g.measureText(t).width - 4; if (a < 2) return false; for (let i = Math.min(s.bars.length - 1, Math.ceil(I(xt))); i >= 0 && X(i) > a - s.step / 2; i--) if (Y(s.bars[i].high) < y + 9 && Y(s.bars[i].low) > y - 9) return false; return true; };
       for (const [name, p, k] of [['Likely high', q.hi, -1], ['Likely low', q.lo, 1]]) {
         const y = Y(p), long = `${name} ${money(p)}${say}`, all = [long, `${name} ${money(p)}, ${BRIEF[s.tf]}`, `${k < 0 ? 'High' : 'Low'} ${money(p)}`], pick = (v) => all.find((t) => bare(t, v)) || all[2], write = (l, sign = '') => { for (const v of l) for (const t of all.slice(all.indexOf(pick(v)))) if (word(sign + t, xt, v, o)) return; for (const v of l) if (word(sign + all[2], xt, v, { ...o, over: true })) return; }; if (k < 0 ? y < top - 4 : y > base - 3) { write([k < 0 ? top + 17 : base - 13], k < 0 ? '↑ ' : '↓ '); continue; }
         const y0 = Math.round(y * s.dpr) / s.dpr; g.fillStyle = fade((a) => (isHued('range', 'fill') ? tint(paintOf('range', 'fill'), a) : c.ink(a)), [[0, 0], [0.35, 0.12], [1, 0.9]]); g.fillRect(x0, y0, x1 - x0, one); const free = (v) => v > top + 5 && v < base - 11, two = [y + k * 12, y - k * 12].filter(free); if (two.length > 1 && turned(k, two)) two.reverse(); write(two);
@@ -459,8 +465,8 @@
       const l = s.layers.blueprint ? s.trades.filter(alive) : []; if (!l.length) return null; const base = PAD.top + s.ph, now = Y(s.shown ?? last().close), h = s.live && s.now ? 44 : 28, top = clamp(now - 14, PAD.top - 14, base - h), all = [], near = (q) => q.y > PAD.top - 3 && q.y < base - 1;
       for (const t of l) {
         const wait = t.status === 'WAITING', up = t.side === 'BULL', won = (t.pnl || 0) >= 0, fee = t.entry * (t.cost || 0), risk = Math.abs(t.entry - (t.initSL ?? t.sl)) + fee || 1e-9, both = !t.partialTaken && t.tp2 != null && t.tp2 !== t.tp, pays = (p) => { const v = ((up ? 1 : -1) * (p - t.entry) - fee) / risk; return `${v < -0.05 ? '−' : ''}${Math.abs(v).toFixed(1)}R`; }; /* after fees, like in the order form */
-        const add = (rank, k, p, name, col, more = '') => all.push({ rank, k, p, name, col, more, t, wait, y: Y(p) }), goal = t.partialTaken ? t.tp2 : t.tp; add(0, 'entry', t.entry, wait ? `Waiting to ${up ? 'buy' : 'sell'}` : `${up ? 'Buy' : 'Sell'}${s.opts.showTradePnl ? ` ${won ? '+' : '−'}$${Math.abs(t.pnl || 0).toFixed(2)}` : ''}`, wait ? c.ink(1) : won ? c.up : c.down); add(1, 'sl', t.sl, 'Stop', c.down);
-        if (!t.plain && goal != null) { add(2, 'tp', goal, both ? 'Target 1' : 'Target', c.up, pays(goal)); if (both) add(3, 'tp2', t.tp2, 'Target 2', c.up, pays(t.tp2)); }
+        const add = (rank, k, p, name, col, more = '') => all.push({ rank, k, p, name, col, more, t, wait, y: Y(p) }), goal = t.partialTaken ? t.tp2 : t.tp; add(0, 'entry', t.entry, wait ? `Waiting to ${up ? 'buy' : 'sell'}` : `${up ? 'Buy' : 'Sell'}${!s.opts.showTradePnl ? '' : t.say ? ` ${t.say}` : ` ${won ? '+' : '−'}$${Math.abs(t.pnl || 0).toFixed(2)}`}`, wait ? c.ink(1) : won ? c.up : c.down); add(1, 'sl', t.sl, 'Stop', c.down);
+        if (!t.plain && goal != null && !(t.own && t.partialTaken)) { add(2, 'tp', goal, t.own ? 'Half out' : both ? 'Target 1' : 'Target', c.up, pays(goal)); if (both) add(3, 'tp2', t.tp2, 'Target 2', c.up, pays(t.tp2)); }
       }
       all.sort((a, b) => a.rank - b.rank);
       /* the plates on the scale begin at the live price and go outwards. One that would have to move too far away from its line is left out, then the word carries the price */
@@ -477,8 +483,8 @@
         if (t.status === 'CANCELLED' || (t.closedAt && !s.opts.showClosedTrades)) continue; const on2 = alive(t), wait = t.status === 'WAITING', x0 = wait ? Math.min(X(n - 1) + s.step, s.pw - 96) : X(iAt(t.openedAt)), x1 = t.closedAt ? Math.max(x0 + 8, X(iAt(t.closedAt))) : wait ? s.pw : Math.min(s.pw - 2, Math.max(x0 + 60, X(n - 1) + s.step * 7)); if (x1 < 0 || x0 > s.pw) continue;
         const goal = t.partialTaken ? t.tp2 : t.tp, k = on2 ? 1 : 0.6, up = t.side === 'BULL', won = (t.pnl || 0) >= 0; box(x0, x1, t.entry, t.initSL ?? t.sl, c.down, 0.12 * k); if (!t.plain && goal != null) box(x0, x1, t.entry, goal, c.up, 0.12 * k); if (on2) continue;
         line(x0, crisp(Y(t.entry)), x1, crisp(Y(t.entry)), c.ink(0.9 * k), 1.4); if (t.exitPrice) { line(x0, Y(t.entry), x1, Y(t.exitPrice), tint(won ? c.up : c.down, 0.9), 1.4, [3, 3]); g.fillStyle = won ? c.up : c.down; g.beginPath(); g.arc(x1, Y(t.exitPrice), 3.4, 0, 7); g.fill(); }
-        const cash = s.opts.showTradePnl ? ` ${won ? '+' : '−'}$${Math.abs(t.pnl || 0).toFixed(2)}` : '', said = word(`${up ? 'Buy' : 'Sell'}${cash}`, Math.max(12, x0 + 10), Y(t.entry) + (up ? 15 : -15), { color: won ? c.up : c.down, hold: true, most: s.pw - 12, at: Y(t.entry) });
-        const spot = (a, b, e, f) => s.hits.push({ x0: a, y0: b, x1: e, y1: f, trade: t.id, title: `Demo ${up ? 'buy' : 'sell'}`, text: 'Click to see why it was made, and why the stop and the target are there.' }); if (said) spot(...said); if (t.exitPrice) spot(x1 - 10, Y(t.exitPrice) - 10, x1 + 10, Y(t.exitPrice) + 10);
+        const cash = !s.opts.showTradePnl ? '' : t.say ? ` ${t.say}` : ` ${won ? '+' : '−'}$${Math.abs(t.pnl || 0).toFixed(2)}`, said = word(`${up ? 'Buy' : 'Sell'}${cash}`, Math.max(12, x0 + 10), Y(t.entry) + (up ? 15 : -15), { color: won ? c.up : c.down, hold: true, most: s.pw - 12, at: Y(t.entry) });
+        const spot = (a, b, e, f) => s.hits.push({ x0: a, y0: b, x1: e, y1: f, trade: t.id, title: `${t.ict || t.mode === 'ICT' ? 'ICT plan,' : 'Demo'} ${up ? 'buy' : 'sell'}`, text: 'Click to see why it was made, and why the stop and the target are there.' }); if (said) spot(...said); if (t.exitPrice) spot(x1 - 10, Y(t.exitPrice) - 10, x1 + 10, Y(t.exitPrice) + 10);
       }
     }
     /* a line stops in front of a word and goes on behind it */
@@ -490,7 +496,7 @@
     const lasts = (t) => { const d = Math.round((t.expires - t.placedAt) / DAY); return !s.blind ? `until ${Clock.full(t.expires, s.opts)}` : d > 0 ? `${d} day${d > 1 ? 's' : ''}` : `until ${Clock.time(t.expires, s.opts)}`; };
     /* the lines and the words, above everything else */
     function orders() {
-      const o = s.book; if (!o) return; const base = PAD.top + s.ph, from = draftX(), tells = (t) => { const wait = t.status === 'WAITING', goal = t.plain ? null : t.partialTaken ? t.tp2 : t.tp; return { title: `${wait ? 'Waiting to' : 'Demo'} ${t.side === 'BULL' ? 'buy' : 'sell'}${t.lots ? ` ${t.lots.toFixed(2)} lots` : ''}`, text: `${wait ? 'At' : 'From'} ${money(t.entry)}, stop ${money(t.sl)}${goal == null ? '' : `, target ${money(goal)}`}${wait && t.expires ? `, waits ${lasts(t)}` : ''}.` }; };
+      const o = s.book; if (!o) return; const base = PAD.top + s.ph, from = draftX(), tells = (t) => { const wait = t.status === 'WAITING', goal = t.plain ? null : t.partialTaken ? t.tp2 : t.tp; return { title: `${wait ? 'Waiting to' : t.ict || t.mode === 'ICT' ? 'ICT plan,' : 'Demo'} ${t.side === 'BULL' ? 'buy' : 'sell'}${t.lots ? ` ${t.lots.toFixed(2)} lots` : ''}`, text: `${wait ? 'At' : 'From'} ${money(t.entry)}, stop ${money(t.sl)}${goal == null ? '' : t.own ? (t.partialTaken ? ', half is out' : `, half out at ${money(goal)}`) : `, target ${money(goal)}`}${wait && t.expires ? `, waits ${lasts(t)}` : ''}.` }; };
       for (const q of o.all) { if (q.y < PAD.top - 24 || q.y > base) continue; const y = crisp(q.y), x0 = q.wait ? from : clamp(X(iAt(q.t.openedAt)), -4, from), first = q.k === 'entry'; if (first && q.wait && from > 40) around(0, from - 8, y, c.ink(0.3), 1, [2, 6]); around(x0, s.pw, y, first ? c.ink(0.95) : q.col, 1.4, q.k === 'tp2' || (first && q.wait) ? [5, 4] : null); s.hits.push({ x0, y0: y - 5, x1: s.pw, y1: y + 5, ...tells(q.t) }); }
       for (const z of o.words) {
         const b = word(z.text, s.pw - 12, z.y, { align: 'right', color: z.q.col, chip: true, force: true, hold: true, id: `order|${z.q.t.id}|${z.q.k}${z.over}` }); if (!b) continue; const t = tells(z.q.t); s.hits.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3], trade: z.q.t.id, far: z.over, title: t.title, text: `${t.text} ${z.over ? 'Click to bring it into the picture.' : 'Click to see why.'}` });
@@ -537,8 +543,8 @@
         const [x0, y0] = PX(d.p1), [x1, y1] = PX(d.p2);
         if (d.type === 'trendline') line(x0, y0, x1, y1, col, on2 ? 2.4 : 1.7);
         else if (d.type === 'rect') { g.fillStyle = tint(c.own, 0.11); g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); g.strokeStyle = col; g.lineWidth = on2 ? 2 : 1.2; g.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); }
-        else if (d.type === 'fib') { const xl = Math.min(x0, x1), xr = Math.max(x0, x1, xl + 90), at = (k) => d.p2.price + (d.p1.price - d.p2.price) * k; g.fillStyle = tint(c.mid, 0.13); g.fillRect(xl, Math.min(Y(at(0.62)), Y(at(0.79))), xr - xl, Math.abs(Y(at(0.62)) - Y(at(0.79)))); line(x0, y0, x1, y1, tint(c.mid, 0.5), 1, [3, 3]); for (const [k, t] of FIB) { const y = crisp(Y(at(k))); line(xl, y, xr, y, k === 0.705 ? c.mid : tint(c.mid, 0.6), k === 0.705 ? 1.6 : 1); word(`${t}  ${money(at(k))}`, xr + 8, y, { color: c.mid, force: k === 0.705 }); } }
-        else if (d.type === 'ruler') { const up = d.p2.price >= d.p1.price, k = up ? c.up : c.down, bars = Math.round(iAt(d.p2.t) - iAt(d.p1.t)), diff = d.p2.price - d.p1.price; g.fillStyle = tint(k, 0.12); g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); line((x0 + x1) / 2, y0, (x0 + x1) / 2, y1, k, 1.6); word(`${up ? '+' : '−'}${money(Math.abs(diff))}  ${up ? '+' : '−'}${Math.abs((100 * diff) / d.p1.price).toFixed(2)}%  ${Math.abs(bars)} candles`, (x0 + x1) / 2, y1 + (up ? -16 : 16), { align: 'center', color: k, chip: true, force: true, at: y1 }); }
+        else if (d.type === 'fib') { const xl = Math.min(x0, x1), xr = Math.max(x0, x1, xl + 90), at = (k) => d.p2.price + (d.p1.price - d.p2.price) * k; g.fillStyle = tint(c.mid, 0.13); g.fillRect(xl, Math.min(Y(at(0.62)), Y(at(0.79))), xr - xl, Math.abs(Y(at(0.62)) - Y(at(0.79)))); line(x0, y0, x1, y1, tint(c.mid, 0.5), 1, [3, 3]); for (const [k, t] of FIB) { const y = crisp(Y(at(k))); line(xl, y, xr, y, k === 0.705 ? c.mid : tint(c.mid, 0.6), k === 0.705 ? 1.6 : 1); if (xr > 0 && xl < s.pw) word(`${t}  ${money(at(k))}`, xr + 8, y, { color: c.mid, force: k === 0.705, most: s.pw - 8, hold: true }); } }
+        else if (d.type === 'ruler') { const up = d.p2.price >= d.p1.price, k = up ? c.up : c.down, bars = Math.round(iAt(d.p2.t) - iAt(d.p1.t)), diff = d.p2.price - d.p1.price; g.fillStyle = tint(k, 0.12); g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); line((x0 + x1) / 2, y0, (x0 + x1) / 2, y1, k, 1.6); if (Math.max(x0, x1) > 0 && Math.min(x0, x1) < s.pw) word(`${up ? '+' : '−'}${money(Math.abs(diff))}  ${up ? '+' : '−'}${Math.abs((100 * diff) / d.p1.price).toFixed(2)}%  ${Math.abs(bars)} candle${Math.abs(bars) === 1 ? '' : 's'}`, (x0 + x1) / 2, y1 + (up ? -16 : 16), { align: 'center', color: k, chip: true, force: true, at: y1, most: s.pw - 12, hold: true }); }
         if (on2) for (const [x, y] of [[x0, y0], [x1, y1]]) { g.fillStyle = s.theme.bg; g.strokeStyle = c.pick; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.stroke(); }
       });
     }
@@ -587,7 +593,7 @@
       s.book = plan(); if (s.book) for (const z of s.book.words) busy.push([s.pw - 20 - z.w, z.y - s.z / 2 - 6, s.pw, z.y + s.z / 2 + 6]);
       if (s.draft) { const at = draftWords(); for (const [k] of ORDER) if (s.draft[k] != null) { const x = draftX(), y = Y(s.draft[k]), z = at[k] ?? y; busy.push([x - 6, Math.min(y, z) - 12, x + 190, Math.max(y, z) + 12]); } } /* other words keep away from the order lines */
       { const q = s.layers.signals && s.view && s.view.signal; if (q && !follows(q)) { g.font = FONT(500, s.z); const x1 = Math.min(s.pw - 2, X(s.bars.length - 1) + s.step * 9) - 12, half = s.z / 2 + 5, base = PAD.top + s.ph; for (const [t, p] of [['Entry', q.entry], ['Stop', q.sl], ['Target 1', q.tp1]]) { const y0 = Y(p); if (y0 < PAD.top + 4 || y0 > base) continue; const y = clamp(y0, PAD.top - 24 + half, base - half); busy.push([x1 - g.measureText(priced(t, p)).width - 8, y - half, x1 + 8, y + half]); } } }
-      scales(); sessions(); g.save(); g.beginPath(); g.rect(0, PAD.top - 24, s.pw, s.ph + 24); g.clip(); range(); fan(); coming(); firsts(); zones(); pulse(); way(); trades(); candles(); seam(); price(true); late.forEach((f) => f()); levels(); liquidity(); shiftLines(); signals(); drawings(); orders(); orderLines(); g.restore(); news(); g.save(); g.beginPath(); g.rect(0, PAD.top - 24, s.pw, s.ph + 24); g.clip(); tags.forEach((f) => f()); g.restore(); plates(); price(); cross(); tell(); said = saying; if (on.first) on.first(Math.max(0, X(0) - s.step / 2));
+      scales(); sessions(); g.save(); g.beginPath(); g.rect(0, PAD.top - 24, s.pw, s.ph + 24); g.clip(); range(); fan(); coming(); firsts(); zones(); pulse(); way(); trades(); candles(); seam(); price(true); late.forEach((f) => f()); levels(); liquidity(); shiftLines(); plain.splice(0).forEach((f) => f()); signals(); drawings(); orders(); orderLines(); g.restore(); news(); g.save(); g.beginPath(); g.rect(0, PAD.top - 24, s.pw, s.ph + 24); g.clip(); tags.forEach((f) => f()); g.restore(); plates(); price(); cross(); tell(); said = saying; if (on.first) on.first(Math.max(0, X(0) - s.step / 2));
     }
 
     /* ---------------------------------------------------------- hands */
@@ -614,7 +620,7 @@
       else {
         const k = draftAt(p); if (k) { act = { type: 'draft', k, dy: p.y - Y(s.draft[k]) }; s.hot = k; return want(); }
         if (s.tool !== 'cross') { const q = pin(p); if (s.tool === 'hline') { mark(); mine().push({ type: 'hline', price: q.price }); s.sel = mine().length - 1; keep(); done(); return want(); } if (s.pend) { s.pend.p2 = q; finish(); return; } s.pend = { type: s.tool, p1: q, p2: q }; act = { type: 'make', x: p.x, y: p.y }; return want(); }
-        const h = drawingAt(p); if (h) { s.sel = h.n; mark(); act = { type: 'move', ...h, from: { i: I(p.x), p: P(p.y) }, was: JSON.parse(JSON.stringify(mine()[h.n])), moved: false }; keep(); return want(); }
+        const h = drawingAt(p); if (h) { s.sel = h.n; act = { type: 'move', ...h, x: p.x, y: p.y, from: { i: I(p.x), p: P(p.y) }, was: JSON.parse(JSON.stringify(mine()[h.n])), moved: false }; keep(); return want(); }
         if (s.sel != null) { s.sel = null; keep(); }
         act = { type: 'pan', x: p.x, y: p.y, right: s.right, lo: s.lo, hi: s.hi, v: 0, lx: p.x, lt: e.timeStamp };
       }
@@ -633,14 +639,14 @@
       else if (act.type === 'sx') { const i = s.right; s.step = clamp(act.step * Math.exp((p.x - act.x) * 0.006), 1.1, 64); s.right = i; edge(); }
       else if (act.type === 'draft') { on.draft && on.draft(act.k, +P(p.y - act.dy).toFixed(s.digits)); }
       else if (act.type === 'make' && s.pend) s.pend.p2 = pin(p);
-      else if (act.type === 'move') { act.moved = true; const d = mine()[act.n], di = I(p.x) - act.from.i, dp = P(p.y) - act.from.p, w = act.was; if (d.type === 'hline') d.price = pin(p).price; else if (act.part === 'all') for (const k of ['p1', 'p2']) d[k] = { t: tAt(iAt(w[k].t) + di), price: w[k].price + dp }; else d[act.part] = pin(p); }
+      else if (act.type === 'move') { if (!act.moved) { if (Math.abs(p.x - act.x) + Math.abs(p.y - act.y) < 4) return; act.moved = true; mark(); } const d = mine()[act.n], di = I(p.x) - act.from.i, dp = P(p.y) - act.from.p, w = act.was; if (d.type === 'hline') d.price = pin(p).price; else if (act.part === 'all') for (const k of ['p1', 'p2']) d[k] = { t: tAt(iAt(w[k].t) + di), price: w[k].price + dp }; else d[act.part] = pin(p); }
       want();
     });
     const finish = () => { mark(); mine().push(s.pend); s.sel = mine().length - 1; s.pend = null; keep(); done(); want(); };
     const done = () => { s.tool = 'cross'; on.tool && on.tool('cross'); };
     function lift(e) {
       clearTimeout(holdTimer); ptr.delete(e.pointerId); const p = pos(e), a = act; act = null; s.hot = null; if (!a) return; canvas.style.cursor = 'crosshair';
-      if (a.type === 'make' && s.pend && Math.hypot(p.x - a.x, p.y - a.y) > 14) finish(); else if (a.type === 'move') { if (!a.moved) undos[s.id].pop(); keep(); } else if (a.type === 'draft') on.draft && on.draft(null);
+      if (a.type === 'make' && s.pend && Math.hypot(p.x - a.x, p.y - a.y) > 14) finish(); else if (a.type === 'move') keep(); else if (a.type === 'draft') on.draft && on.draft(null);
       else if (a.type === 'pan' && a.moved && e.type === 'pointerup' && Math.abs(a.v) > 0.25 && e.timeStamp - a.lt < 60 && !calm.matches) { let v = a.v, t0 = performance.now(); const go = (t) => { const dt = Math.min(40, t - t0); t0 = t; s.right -= (v * dt) / s.step; v *= Math.exp(-dt / 260); edge(); want(); fling = Math.abs(v) > 0.05 ? requestAnimationFrame(go) : 0; }; fling = requestAnimationFrame(go); }
       else if ((a.type === 'sx' || (a.type === 'pan' && !a.moved)) && e.type === 'pointerup' && Math.abs(p.x - a.x) < 5 && newsAt(p)) { opened = e.pointerType === 'touch'; on.news(newsAt(p)); }
       else if (a.type === 'pan' && !a.moved && e.type === 'pointerup' && on.trade) { const h = tradeAt(p); if (h) { opened = e.pointerType === 'touch'; if (h.far) { reached = performance.now(); if (I(s.pw) < s.bars.length - 1) home(); setAuto(true, true); } else on.trade(h.trade); } }
