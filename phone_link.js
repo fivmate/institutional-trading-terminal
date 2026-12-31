@@ -67,7 +67,7 @@ function clock_(off) {
   /* ============================================================ one question to the helper. Plain text, so that every browser may ask from every page */
   async function ask(o, ms = 40e3, to = link) {
     if (!to || !to.id) return { ok: false, no: 'link', say: 'The phone is not connected.' }; const c = new AbortController(), k = setTimeout(() => c.abort(), ms), url = `${API}${to.id}/exec`;
-    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ k: to.word, ...o }), cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }), t = await r.text(); try { const j = JSON.parse(t); if (j.ok) trouble = ''; else if (j.no) trouble = wrong(j); return j; } catch (_) { return fail({ ok: false, no: 'page' }); } }
+    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ k: to.word, ...o }), cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }), t = await r.text(); try { const j = JSON.parse(t); if (j.ok) trouble = ''; else if (j.no && !(j.no === 'do' && o.do === 'watch')) trouble = wrong(j); return j; } catch (_) { return fail({ ok: false, no: 'page' }); } }
     catch (_) { if (c.signal.aborted) return fail({ ok: false, no: 'slow' }); try { await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); return fail({ ok: false, no: 'closed' }); } catch (_) { return fail({ ok: false, no: 'net' }); } } finally { clearTimeout(k); }
   }
   const fail = (r) => { r.say = trouble = wrong(r); return r; };
@@ -82,15 +82,15 @@ function clock_(off) {
   function forget() { if (link.main) { delete link.dev; delete link.end; } else link = null; keep(); quit(); try { caches.delete(BOX); } catch (_) { /* not there */ } }
 
   /* ============================================================ what the helper needs to know: your settings, your plan, the clock on your wall. No price, no trade, no name */
-  const KEYS = ['ict_v47_settings', 'ict_v5_engine', 'ict_v5_rules', 'ict_v5_plan', 'ict_v7_ticks', 'ict_v7_night_set', 'ict_v45_custom_news', 'ict_v45_news_prefs', 'ict_v5_pairs', 'ict_v5_favs', 'ict_v6_bot', 'ict_v8_plan_set'], tables = new Map();
+  const KEYS = ['ict_v47_settings', 'ict_v5_engine', 'ict_v5_rules', 'ict_v5_plan', 'ict_v7_ticks', 'ict_v7_night_set', 'ict_v45_custom_news', 'ict_v45_news_prefs', 'ict_v5_pairs', 'ict_v5_favs', 'ict_v6_bot', 'ict_v8_watch'], tables = new Map();
   /* when does the clock of a place jump? [from when, how far from UTC] for last year, this year and the next one */
   function table(tz) {
     const y = new Date(F.now()).getUTCFullYear(), k = `${tz}|${y}`; if (tables.has(k)) return tables.get(k); const at = (t) => window.Clock.offset(t, tz), o = []; let a = Date.UTC(y - 1, 0, 1), was = at(a); const end = Date.UTC(y + 2, 0, 1); o.push([a, was]);
     for (let t = a + 7 * DAY; t < end; a = t, t += 7 * DAY) { const v = at(t); if (v === was) continue; let lo = a, hi = t; while (hi - lo > 15 * MIN) { const m = lo + Math.floor((hi - lo) / 2 / (15 * MIN)) * 15 * MIN; if (m <= lo) break; if (at(m) === was) lo = m; else hi = m; } o.push([hi, v]); was = v; } tables.set(k, o); return o;
   }
   let cash = 0; function pack() {
-    const store = {}; for (const k of KEYS) { try { const v = localStorage.getItem(k); if (v != null && v.length < 3e4) store[k] = v; } catch (_) { /* nothing is saved here */ } } const own = W.home().timezone, set = A.set.timezone, zones = { local: table('local') }; for (const z of [own, set]) if (z !== 'local') zones[z] = table(z);
-    const m = window.MyPlan ? Math.round(window.MyPlan.money()) : 0, NS = window.NightShift, x = A.account.stats(); if (!cash || Math.abs(m - cash) > cash * 0.01) cash = m; return { store, zones, tz: own, usual: NS && NS.usual ? Object.fromEntries(['QQQ', 'SPY', 'XAU/USD'].filter((id) => NS.usual[id]).map((id) => [id, NS.usual[id]])) : {}, useSize: !!(NS && NS.useSize), money: cash, bal: Math.round(A.account.balance), base: Math.round(x.curve.length ? x.curve[0].v : A.account.balance) };
+    const store = {}; for (const k of KEYS) { try { const v = localStorage.getItem(k); if (v != null && v.length < 3e4) store[k] = v; } catch (_) { /* nothing is saved here */ } } store.ict_v8_plan_set = '{"on":false}'; const own = W.home().timezone, set = A.set.timezone, zones = { local: table('local') }; for (const z of [own, set]) if (z !== 'local') zones[z] = table(z);
+    const m = window.MyPlan ? Math.round(window.MyPlan.money()) : 0, NS = window.NightShift, x = A.account.stats(); if (!cash || Math.abs(m - cash) > cash * 0.01) cash = m; return { store, zones, tz: own, usual: NS && NS.usual ? Object.fromEntries(['QQQ', 'SPY', 'XAU/USD'].filter((id) => NS.usual[id]).map((id) => [id, NS.usual[id]])) : {}, useSize: !!(NS && NS.useSize), money: cash, base: Math.round(x.curve.length ? x.curve[0].v : A.account.balance) };
   }
   let sent = '', wait = 0, busy = false, again = 0, day = 0;
   const choice = () => window.Alerts.shared(), body = () => JSON.stringify([pack(), choice()]);
@@ -103,12 +103,17 @@ function clock_(off) {
   function changed() { clearTimeout(wait); wait = setTimeout(async () => { if (!on()) return; if (main()) { await sync(); return; } const r = await ask({ do: 'set', prefs: choice(), stamp: window.Alerts.prefs.stamp || 0 }); if (r.ok) take(r); paint(); }, 1200); }
   /* the practice of the AI Pilot goes along, so that both know the same trades */
   let told = ''; async function practice() { const Z = window.Pilot && window.Pilot.S; if (!main() || !A.lead || !Z || !Z.day || window.Pilot.busy) return; const k = `${Z.day}|${Z.live.map((q) => `${W.code(q)}${q.t ? 1 : 0}${q.x != null ? 1 : 0}`).join()}`; if (k === told) return; let s = null; try { s = localStorage.getItem('ict_v6_pilot'); } catch (_) { /* nothing is saved here */ } if (!s) return; told = k; const r = await ask({ do: 'pilot', s }); if (!r.ok) told = ''; }
+  /* while this page watches your favourites, the helper does not read them too. It gets the first gaps of the week along, so that it counts the same points later */
+  let eyesAt = 0, gapsOf = ''; async function eyes() {
+    const W1 = window.StudyWatch; if (!main() || !A.lead || !W1 || Date.now() < eyesAt || W1.words().s !== 'on') return; eyesAt = Date.now() + 4.5 * MIN; let g = ''; try { g = localStorage.getItem('ict_v10_first_gaps') || ''; } catch (_) { /* nothing is saved here */ }
+    const r = await ask({ do: 'watch', ...(g && g !== gapsOf && g.length < 60000 ? { g } : {}) }); if (r.ok) gapsOf = g; else if (r.no === 'do') eyesAt = Date.now() + 20 * MIN;
+  }
   let pinged = 0; function here(active) { if (!main() || !A.lead || !active || Date.now() - pinged < 1.9 * MIN) return; pinged = Date.now(); ask({ do: 'here' }); }
   /* you have read it on the computer, so the phone does not say it a second time */
   function shown(ks) { if (!main() || !A.lead || !ks.length) return; pinged = Date.now(); ask({ do: 'here', ks }); }
   /* the other way round: the page on the phone takes over the practice and the markets that the helper has from your computer */
   async function share() { if (!on() || main()) return; const r = await ask({ do: 'practice' }); for (let i = 0; i < 40 && window.Pilot.busy; i++) await A.wait(3000); if (r.ok && r.s) window.Pilot.adopt(r.s, r.bot); }
-  A.on('minute', () => { sync(); practice(); if (on() && $('#alBox')) look(); }); A.on('bot', changed); /* another level or other markets: the helper hears it at once, not at the next full minute */
+  A.on('minute', () => { sync(); practice(); eyes(); if (on() && $('#alBox')) look(); }); A.on('bot', changed); /* another level or other markets: the helper hears it at once, not at the next full minute */
 
   /* ============================================================ messages that this page sends. One after the other, and again when the internet was away */
   const queue = [], PAUSE = [4, 10, 25, 60, 90, 120, 180, 300]; let running = false;
@@ -117,7 +122,7 @@ function clock_(off) {
 
   /* ============================================================ the setup on the computer, in four steps */
   const U = { open: false, step: 1, err: '', busy: false, copied: false, more: false, had: 0 };
-  function guide(open) { Object.assign(U, { open, err: '', busy: false, step: on() ? 4 : link ? 3 : 1, copied: false, had: now ? now.devs.length : 0, since: now ? now.now : 0 }); paint(); if (open) { const e = $('#alGuide'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (U.step === 4) watch(); } }
+  function guide(open) { Object.assign(U, { open, err: '', busy: false, step: on() ? 4 : link ? Math.max(2, U.step) : 1, copied: false, had: now ? now.devs.length : 0, since: now ? now.now : 0 }); paint(); if (open) { const e = $('#alGuide'); if (e) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (U.step === 4) watch(); } }
   /* on the page that connects a phone only its own messages show, at the top */
   const kind = (k) => ($('#joinPhone[open]') ? `${k} pj-t` : k);
   async function copy(text, say) { try { await navigator.clipboard.writeText(text); } catch (_) { const t = document.createElement('textarea'); t.value = text; t.className = 'sr'; ($('dialog[open]') || document.body).append(t); t.select(); let good = false; try { good = document.execCommand('copy'); } catch (__) { /* told below */ } t.remove(); if (!good) { P.toast('This browser does not let the page copy. Mark the text yourself and copy it.', kind('down'), 9000); return false; } } if (say) P.toast(say, kind('up')); return true; }
@@ -129,12 +134,12 @@ function clock_(off) {
   }
   async function connect(raw) {
     const x = read(raw); U.err = x.err || ''; if (!x.id || !link) { paint(); return false; } U.busy = true; paint(); const to = { ...link, id: x.id }, r = await ask({ do: 'hello', fresh: 1 }, 90e3, to); U.busy = false; if (!r.ok) { U.err = wrong(r); paint(); return false; }
-    link = { ...to, main: true, me: link.me || some(6), at: Date.now() }; keep(); take({ ...r, main: '' }); /* whoever does the setup is the main terminal from now on */ sent = ''; U.had = r.devs.length; U.since = r.now; U.step = 4; const f = $('#alAddr'); if (f) f.value = ''; S.play('placed'); paint(); await sync(true); practice(); watch(); return true;
+    link = { ...to, main: true, me: link.me || some(6), at: Date.now() }; keep(); take({ ...r, main: '' }); /* whoever does the setup is the main terminal from now on */ sent = gapsOf = ''; eyesAt = 0; U.had = r.devs.length; U.since = r.now; U.step = 4; const f = $('#alAddr'); if (f) f.value = ''; S.play('placed'); paint(); await sync(true); practice(); watch(); return true;
   }
   /* waits until the phone has said yes */
   let turn = 0; async function watch() { const my = ++turn, end = Date.now() + 20 * MIN; while (my === turn && U.open && U.step === 4 && on() && Date.now() < end) { await A.wait(4000); if (my !== turn || !U.open || document.hidden) continue; const r = await ask({ do: 'state' }); if (my !== turn || !r.ok) { paint(); continue; } const was = U.had; take(r); if (!U.since) U.since = r.now; const d = r.devs.filter((x) => !x.gone), fresh = d.filter((x) => x.at > U.since).pop(); if (fresh || d.length > was) { U.open = false; U.had = d.length; S.play('target'); P.toast(`<b>${esc((fresh || d[d.length - 1]).n)} is connected.</b><br>The first message is on its way.`, 'up', 9000, window.Alerts.inside() ? { k: 'hello', n: (fresh || d[d.length - 1]).n } : null); } paint(); } }
   const address = () => (on() ? `${SITE}#phone/${link.id}.${link.word}` : '');
-  async function leave() { if (!(await P.ask({ title: 'Disconnect your phone?', text: main() || !on() ? 'The helper in your Google account forgets everything and stops. You can connect it again at any time.' : 'This device gets no messages any more. The others stay connected.', yes: 'Disconnect', no: 'Keep it' }))) return; const l = link; link = null; now = null; sent = told = ''; keep(); Object.assign(U, { open: false, step: 1, copied: false }); try { await caches.delete(BOX); } catch (_) { /* not there */ } paint(); if (l && l.main) { const r = await ask({ do: 'bye' }, 30e3, l); if (['net', 'slow', 'busy'].includes(r.no) && !link) { link = l; keep(); paint(); P.toast(`${esc(r.say)}<br>So the helper still runs. Press Disconnect again in a moment.`, 'down', 12000); } } else if (l && l.dev) { ask({ do: 'drop', id: l.dev }, 30e3, l); quit(); } }
+  async function leave() { if (!(await P.ask({ title: 'Disconnect your phone?', text: 'The helper in your Google account forgets everything and stops. You can connect it again at any time.', yes: 'Disconnect', no: 'Keep it' }))) return; const l = link; link = null; now = null; sent = told = gapsOf = ''; eyesAt = 0; keep(); Object.assign(U, { open: false, step: 1, copied: false }); try { await caches.delete(BOX); } catch (_) { /* not there */ } paint(); if (l && l.main) ask({ do: 'bye' }, 30e3, l); else if (l && l.dev) { ask({ do: 'drop', id: l.dev }, 30e3, l); quit(); } }
   async function quit() { try { const g = await navigator.serviceWorker.getRegistration(), s = g && g.pushManager && await g.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (_) { /* nothing to end */ } }
   async function drop(id) { const d = now && now.devs.find((x) => x.id === id); if (!d || !(await P.ask({ title: `Remove ${d.n}?`, text: 'It gets no messages any more. The other devices stay.', yes: 'Remove', no: 'Keep it' }))) return; const r = await ask({ do: 'drop', id }); if (r.ok) take(r); if (link && link.dev === id) { link = null; keep(); quit(); } paint(); }
   async function test(m, id) { const r = await ask({ do: 'test', m, id }); if (r.devs) take(r); return r; }

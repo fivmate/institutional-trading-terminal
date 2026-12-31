@@ -9,17 +9,17 @@ A study and demo terminal for the ideas of The Inner Circle Trader (ICT). It run
 ## What is inside
 
 - **Trading Floor and Execution Desk**: live prices with gold, the Nasdaq, the S&P 500 and the euro in front, a chart with 18 timeframes and a full screen mode, and the ICT levels with a checklist for every setup. Every chart layer has its own colour: the colours of the lessons, plain ink, or your own
-- **Daily Playbook**: one line that says what to do today. Behind it are a day plan, a night plan, the ICT plan for the Nasdaq, and a demo account that can follow all three by itself
+- **Daily Playbook**: one line that says what to do today. Behind it are a day plan, a night plan, and a demo account that can follow both by itself
 - **AI Pilot**: reads 35 markets every day, or only the ones you choose, and learns from every finished trade. "Why?" explains each one
-- **Research Library**: 814 lessons as books, with key takeaways and links to the original videos
+- **Research Library**: 622 lessons as books, with key takeaways and links to the original videos
 - **Trade Ledger**: a demo account with fees, a journal that writes a page for every finished trade (why it was made, how it went, what to take from it), and you can edit every part of it, a calendar with the result and the trades of every day, a look back at every month with its mistakes and one file to save, and five proofs to reach before real money
 - **Newswire**: the results of the big news: the official numbers, and what each of your favourite markets did in the next four hours
-- **Notifications**: big news, the steps of your plan and the trades of the AI Pilot, on the computer and as a push message on your phone. You choose what comes, and when
+- **Notifications**: big news, the steps of your plan, the trades of the AI Pilot and study signals, on the computer and as a push message on your phone, also when the computer is off. You choose what comes, and when
 - **Two quiet looks, each for day and night**: Filament shows the last hours as one thin wire, Halo is a disc in front of a light, where one turn is one day. You can turn both back in time
 
 <img src="pictures/desk.jpg" width="49%" alt="The Execution Desk at night: chart, checklist and signals"> <img src="pictures/floor.jpg" width="49%" alt="The Trading Floor by day: the last hours of gold as one thin wire with its shadow">
 
-<img src="pictures/library.jpg" width="99%" alt="The Research Library: 814 lessons as coloured books on one thin line">
+<img src="pictures/library.jpg" width="99%" alt="The Research Library: 622 lessons as coloured books on one thin line">
 
 ## Honest results
 
@@ -30,9 +30,7 @@ Tests on past prices, all costs counted. They are no promise for the future.
 | AI Pilot, 2003 to 2026 | 7.1% | 21.7% | Lost in 7 of 24 years, and only 2.3% a year without coins. Worked through day by day with the real costs of every market it makes a little less: 6.9% a year for 2011 to 2026, where the way of this test gives 8.1% |
 | Day plan of the Playbook, 25 years | 5.8% | 12.2% | Just holding made 7.5% a year, but fell 40% |
 | Day plan and night plan together, 2006 to 2026 | 10.4% | 20.4% | More than 4 of 10 months lost, and 5 of 21 years |
-| ICT plan on the Nasdaq, 2011 to 2025 | 5.0% | 14% | One trade a day at the most, half a percent of risk each. 40% won. 2026 is a weak year: 49 trades, −0.12R each |
-| All three plans together, 2011 to 2025 | 16.2% | 17.7% | Lost in 3 of 15 years. 2026 until December: −6.1% |
-| ICT study signals, 1,647 trades | loses a little | | 34% won, so they are for study only |
+| ICT study signals, 832 trades | loses a little | | 28% won, so they are for study only |
 
 ## Use it on your own computer
 

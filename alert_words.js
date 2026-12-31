@@ -16,8 +16,8 @@ window.AlertWords = (function () {
   function listen(a, b, p, med = p.med) { const l = p.who === 'all' ? N.between(a, b) : p.who === 'us' ? N.between(a, b, 'XAU/USD') : [...new Set(window.Markets.favs.flatMap((id) => N.between(a, b, id)))]; return l.filter((e) => !e.allDay && (e.impact === 'HIGH' || med)).sort((x, y) => x.ts - y.ts); }
   /* everything about one minute of news. The title is made when it is sent, because it says how much time is left */
   function news(l) {
-    const t = l[0].ts, big = l.filter((e) => e.impact === 'HIGH'), after = big.some((e) => e.code === 'FOMC') ? 45 : big.some((e) => /^(NFP|CPI|PPI)$/.test(e.code)) ? 30 : 15, moves = [...new Set(l.map((e) => N.moves(e)))], what = moves.length > 1 && moves[0].includes('dollar') ? moves[0] : names(moves);
-    return { ts: t, what: l.map((e) => e.title).join(', '), text: `At ${time(t)}${place() === 'your' ? ' your time' : `, ${place()} time`}. Moves ${what}.${big.length && A.rules.newsGuard ? ` ${big.some((e) => e.code === 'NFP') ? 'The setups of the chart rest all day' : `Stand aside until ${time(t + after * MIN)}`}.` : ''}`, a: { k: 'news', h: time(t), e: l.slice(0, 3).map((e) => short(e.title, 46)), x: what, big: big.length ? 1 : 0 } };
+    const t = l[0].ts, big = l.filter((e) => e.impact === 'HIGH'), after = big.some((e) => e.code === 'FOMC') ? 45 : 15, moves = [...new Set(l.map((e) => N.moves(e)))], what = moves.length > 1 && moves[0].includes('dollar') ? moves[0] : names(moves);
+    return { ts: t, what: l.map((e) => e.title).join(', '), text: `At ${time(t)}${place() === 'your' ? ' your time' : `, ${place()} time`}. Moves ${what}.${big.length && A.rules.newsGuard ? ` Stand aside until ${time(t + after * MIN)}.` : ''}`, a: { k: 'news', h: time(t), e: l.slice(0, 3).map((e) => short(e.title, 46)), x: what, big: big.length ? 1 : 0 } };
   }
   const newsTitle = (what, left) => `In ${ahead(left)}: ${what}`, newsKey = (ts, m) => `news|${ts}|${m}`;
   /* a whole message, sent `left` minutes before the news. m: the reminder it stands for */
@@ -30,7 +30,7 @@ window.AlertWords = (function () {
   /* ============================================================ the plan: steps that are due now, all in one message */
   function plan(l, v) {
     const buy = l.some((s) => s.side > 0), night = l.some((s) => s.kind === 'night'), n = v.n, a = { k: 'plan', s: buy ? 1 : -1, w: night ? 'Night plan' : 'Day plan', l: l.slice(0, 3).map((s) => [s.name, (/for (\$[\d,]+)/.exec(s.b) || [])[1] || '', s.side]) }, head = !night ? (l.length > 1 ? `${l.length} steps today.` : `${l[0].b}.`) : `${buy ? 'Buy' : 'Sell'} ${names(l.map((s) => s.name))} now.`; if (night && n) Object.assign(a, { from: time(n.buy), to: time(n.sell) }); else if (l.length === 1) { const p = trace(l[0].key.split('|')[2], {}).l; if (p) a.p = p; }
-    return { kind: 'plan', ks: l.map((s) => s.key), to: '#playbook', sound: buy ? 'signalUp' : 'closed', title: l.length === 1 && l[0].kind === 'note' ? head : `Your plan: ${head}`, text: l.length === 1 && head.includes(l[0].b) ? l[0].s : l.map((s) => `${s.b}. ${s.s}`).join('\n'), a };
+    return { kind: 'plan', ks: l.map((s) => s.key), to: '#playbook', sound: buy ? 'signalUp' : 'closed', title: `Your plan: ${head}`, text: l.map((s) => `${s.b}. ${s.s}`).join('\n'), a };
   }
   /* every step that comes due from one moment to another, with its words. It asks the plan what it will say then: the night is known a whole day ahead. A step that is not certain yet, because a candle is missing, is marked (open): the helper reads the prices again just before its time */
   function steps(from, to) {
@@ -39,8 +39,8 @@ window.AlertWords = (function () {
         const t = times[i]; F.now = () => t; const v = V.view(t), n = v.n, put = (x) => { if (x > t && x <= to && !times.includes(x)) { let k = i + 1; while (k < times.length && times[k] < x) k++; times.splice(k, 0, x); } };
         const sure = (key) => { const m = /^night\|(\d+)\|(.+)$/.exec(key); if (!m || !n || +m[1] !== n.d) return true; return m[2] === 'sell' ? n.list.every((x) => !x.size || x.sure) : n.list.some((x) => x.id === m[2] && x.sure); };
         /* the night is known a day ahead, the day plan only after the close. So each has its own message, and nothing is said twice */
-        for (const kind of ['night', 'day']) { const due = v.steps.filter((s) => (s.kind === kind ? s.due : kind === 'day' && s.kind === 'note' && s.at <= t) && !seen.has(s.key)); if (!due.length) continue; for (const s of due) seen.add(s.key); out.push({ at: t, until: t + (kind === 'night' ? HOUR : 15 * HOUR), m: plan(due, v), ...(due.every((s) => sure(s.key)) ? {} : { open: 1 }) }); }
-        for (const s of v.steps) if (!s.done && !s.due && s.kind !== 'look') put(s.at); if (n) { put(n.buy); put(n.sell); put(n.sell + HOUR); }
+        for (const kind of ['night', 'day']) { const due = v.steps.filter((s) => s.kind === kind && s.due && !seen.has(s.key)); if (!due.length) continue; for (const s of due) seen.add(s.key); out.push({ at: t, until: t + (kind === 'night' ? HOUR : 15 * HOUR), m: plan(due, v), ...(due.every((s) => sure(s.key)) ? {} : { open: 1 }) }); }
+        for (const s of v.steps) if (!s.done && !s.due && s.kind !== 'look' && s.kind !== 'note') put(s.at); if (n) { put(n.buy); put(n.sell); put(n.sell + HOUR); }
       }
     } finally { F.now = real; } return out;
   }
@@ -53,13 +53,12 @@ window.AlertWords = (function () {
     const all = [...c, ...Object.values(o).filter((v) => v > 0)], lo = Math.min(...all), hi = Math.max(...all), f = (v) => Math.round(((v - lo) / (hi - lo || 1)) * 99); return { l: c.map(f), ...Object.fromEntries(Object.entries(o).filter(([, v]) => v > 0).map(([k, v]) => [k, f(v)])) };
   }
   const deal = (id, side, en, sl, tp, w, more = {}) => { const m = F.market(id), px = (v) => (v > 0 ? A.price(v, m) : ''); return { k: 'trade', s: side > 0 ? 1 : -1, n: m ? m.name : id, w, et: px(en), st: px(sl), ...(tp ? { pt: px(tp) } : {}), ...trace(id, { e: en, sl, ...(tp ? { tp } : {}) }), ...more }; };
-  /* a study signal of the open chart: its last candles, the entry, the stop and the first target */
+  /* what spread and fees take of the risk. Setups that pay more than a tenth of it lost three to four times as much in the long test */
+  const fees = (g) => (g.costR > 0 ? `Fees take ${Math.max(1, Math.round(g.costR * 100))}% of the risk${g.costR > 0.1 ? ', that is a lot' : ''}.` : '');
+  /* a study signal: the last candles of its chart, the entry, the stop and the first target */
   function signal(g, l) { const c = l.bars.slice(-44).map((x) => x.close), all = [...c, g.entry, g.sl, g.tp1].filter((v) => v > 0), lo = Math.min(...all), hi = Math.max(...all), f = (v) => Math.round(((v - lo) / (hi - lo || 1)) * 99), px = (v) => A.price(v, l.m); return { k: 'trade', s: g.side === 'BULL' ? 1 : -1, n: l.m.name, w: `Study signal, ${l.tf}`, et: px(g.entry), st: px(g.sl), pt: px(g.tp1), l: c.map(f), e: f(g.entry), sl: f(g.sl), tp: f(g.tp1) }; }
   const pilotIn = (a) => ({ kind: 'bot', ks: a.map((q) => `in|${code(q)}`), to: '#lab', sound: 'placed', a: deal(a[0].id, a[0].side, a[0].en, a[0].sl, 0, way(a[0]), a.length > 1 ? { more: a.length - 1 } : {}), ...(a.length === 1 ? { title: `The AI Pilot ${a[0].side > 0 ? 'buys' : 'sells'} ${W().nameOf(a[0].id)}`, text: `${way(a[0])}, practice beside your account. Entry ${A.price(a[0].en, F.market(a[0].id))}, stop ${A.price(a[0].sl, F.market(a[0].id))}.` } : { title: `The AI Pilot enters ${many(a.length, 'trade')}`, text: `${a.map((q) => `${W().nameOf(q.id)}, ${q.side > 0 ? 'buy' : 'sell'} at ${A.price(q.en, F.market(q.id))}`).join('\n')}\n${beside}` }) });
   const pilotOut = (b, base) => ({ kind: 'bot', ks: b.map((q) => `out|${code(q)}`), to: '#lab', sound: 'closed', a: deal(b[0].id, b[0].side, b[0].en, b[0].sl, 0, way(b[0]), { r: A.rText(b[0].r), g: b[0].r >= 0 ? 1 : -1, ...(b.length > 1 ? { more: b.length - 1 } : {}) }), ...(b.length === 1 ? { title: `The AI Pilot is out of ${W().nameOf(b[0].id)}: ${A.rText(b[0].r)}`, text: `Practice, about ${usd(b[0].r * (b[0].usd || 0.005) * base)}.` } : { title: `The AI Pilot ended ${many(b.length, 'trade')}`, text: `${b.map((q) => `${W().nameOf(q.id)}: ${A.rText(q.r)}`).join('\n')}\n${beside}` }) });
-
-  /* a step of the ICT plan: open it, close half, close the rest */
-  function ict(l, maybe = false) { const s = l[0], g = s.g; /* maybe: nobody told the phone helper whether you took the trade */ return { kind: 'plan', ks: [`step|${s.key}`], to: '#floor', sound: s.head ? (s.side > 0 ? 'signalUp' : 'signalDown') : 'target', title: s.head || `${s.b}.`, text: maybe ? `Only if you took this trade. ${s.s}` : s.s, a: deal(g.m, g.s, g.entry, g.stop, g.tp, 'ICT plan', s.head ? {} : { r: A.rText(g.r), g: g.r >= 0 ? 1 : -1 }) }; }
 
   /* ============================================================ an order on the demo account, yours or one of the AI Pilot. null: nothing to say */
   function picture(type, t, mine) { const id = A.account.idOf(t), m = F.market(id), over = ['stop', 'tp2', 'close', 'clock'].includes(type); return m ? deal(id, t.side === 'BULL' ? 1 : -1, t.entry, t.sl, t.tp, mine ? 'Your order' : `${t.mode === 'ICT' ? 'ICT plan' : 'AI Pilot'}, demo account`, over || type === 'tp1' ? { r: over ? A.rText(A.account.rOf(t)) : usd(t.booked || t.pnl || 0), g: (t.pnl || t.booked || 0) >= 0 ? 1 : -1 } : {}) : null; }
@@ -78,10 +77,13 @@ window.AlertWords = (function () {
   /* ============================================================ the day in one message. more: a line about yesterday, or about the practice */
   const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], when = (x, now) => { const d = parts(x), k = d.day - now.day; return `${k <= 0 ? '' : k === 1 ? 'Tomorrow ' : `${WEEK[d.wd]} `}${time(x)}`; }; /* a step of another day says its day */
   function brief(t, p, more = '') {
-    const v = window.MyPlan ? window.MyPlan.view(t) : null, now = parts(t), l = listen(t, t + (1440 - now.mins) * MIN, p, false), todo = v && v.steps ? v.steps.filter((s) => !s.done && s.key !== 'look').slice(0, 4) : [], head = v && v.head && v.id !== 'load' ? v.head.replace(/^Look here (?=at |tomorrow |on )/, 'The ICT plan looks ') : 'your terminal is awake.';
+    const v = window.MyPlan ? window.MyPlan.view(t) : null, now = parts(t), l = listen(t, t + (1440 - now.mins) * MIN, p, false), todo = v && v.steps ? v.steps.filter((s) => !s.done && s.kind !== 'look' && s.kind !== 'note').slice(0, 3) : [], head = v && v.head && v.id !== 'load' ? v.head : 'your terminal is awake.';
     const day = WEEK[now.wd], a = { k: 'day', d: `${day}, ${window.Clock.date(t, home())}`, h: head.charAt(0).toUpperCase() + head.slice(1), now: now.mins, l: [...todo.filter((s) => s.at < t + (1440 - now.mins) * MIN).map((s) => [s.due ? now.mins : parts(s.at).mins, s.side > 0 ? 'buy' : 'sell', short(s.b.replace(/ for \$.*/, ''), 22)]), ...l.slice(0, 4).map((e) => [parts(e.ts).mins, 'news', short(e.title, 26)])].sort((x, y) => x[0] - y[0]).slice(0, 5) };
     return { kind: 'day', ks: [`day|${now.day}`], to: '#floor', sound: 'headline', title: `Today: ${head}`, text: [...todo.map((s) => `${s.due ? 'Now' : when(s.at, now)}: ${s.b}.`), l.length ? `Big news: ${l.map((e) => `${time(e.ts)} ${e.title}`).join(', ')}.` : 'No big news today.', more].filter(Boolean).join('\n'), a };
   }
 
-  return { names, many, short, home, parts, time, place, ahead, marks, listen, news, newsTitle, newsKey, newsMail, newsDue, groups, plan, ict, steps, code, signal, pilotIn, pilotOut, picture, trade, trace, brief, MIN, HOUR, DAY };
+  /* a study signal as a message. l: the chart that found it */
+  function study(g, l) { const p = (v) => A.price(v, l.m); return { kind: 'signal', ks: [`sig|${l.id}|${g.id}`], to: '#desk', see: [l.id, l.tf, g.barTime], a: signal(g, l), title: `${l.m.name} ${l.tf}: study ${g.side === 'BULL' ? 'buy' : 'sell'} signal`, text: `At ${p(g.entry)}, stop ${p(g.sl)}, target ${p(g.tp1)}. Score ${g.score}. ${fees(g)}${g.st === 'FILLED' ? ' The price has reached the entry already.' : ''} A setup to study, not advice.` }; }
+
+  return { study, names, many, short, home, parts, time, place, ahead, marks, listen, news, newsTitle, newsKey, newsMail, newsDue, groups, plan, steps, code, fees, signal, pilotIn, pilotOut, picture, trade, trace, brief, MIN, HOUR, DAY };
 })();

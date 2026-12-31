@@ -1,7 +1,7 @@
 {
   "name": "Institutional Trading Terminal",
   "short_name": "Terminal",
-  "description": "Live markets, a plan for every day, 814 lessons and a demo account. A study tool, not financial advice.",
+  "description": "Live markets, a plan for every day, 622 lessons and a demo account. A study tool, not financial advice.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

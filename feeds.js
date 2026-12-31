@@ -22,15 +22,15 @@
   }
 
   /* cost = full round trip (spread and fees) as a share of price. pair = the market used for SMT.
-     flip = the pair normally runs the other way. The lessons compare gold with silver, the dollar only tells the side. */
+     flip = the pair normally runs the other way: ICT reads gold against the dollar index. */
   const MARKETS = [
-    { id: 'XAU/USD', name: 'Gold', short: 'XAU', kind: 'metal', src: 'biquote', code: 'XAUUSD', digits: 2, cost: 0.00012, pair: 'XAGUSD' },
+    { id: 'XAU/USD', name: 'Gold', short: 'XAU', kind: 'metal', src: 'biquote', code: 'XAUUSD', digits: 2, cost: 0.00012, pair: 'DXY', flip: true },
     { id: 'QQQ', name: 'Nasdaq 100', short: 'NQ', kind: 'index', src: 'biquote', code: 'USTEC', digits: 2, cost: 0.00006, pair: 'SPY' },
     { id: 'SPY', name: 'S&P 500', short: 'ES', kind: 'index', src: 'biquote', code: 'US500', digits: 2, cost: 0.00008, pair: 'QQQ' },
     { id: 'EUR/USD', name: 'Euro', short: 'EUR', kind: 'fx', src: 'biquote', code: 'EURUSD', digits: 5, cost: 0.00008, pair: 'GBP/USD' },
     { id: 'BTCUSDT', name: 'Bitcoin', short: 'BTC', kind: 'crypto', src: 'binance', code: 'BTCUSDT', digits: 1, cost: 0.001, pair: 'ETHUSDT' },
     { id: 'ETHUSDT', name: 'Ethereum', short: 'ETH', kind: 'crypto', src: 'binance', code: 'ETHUSDT', digits: 2, cost: 0.001, pair: 'BTCUSDT' },
-    { id: 'PAXGUSDT', name: 'Gold 24/7', short: 'PAXG', kind: 'crypto', src: 'binance', code: 'PAXGUSDT', digits: 2, cost: 0.001, pair: 'XAGUSD' },
+    { id: 'PAXGUSDT', name: 'Gold 24/7', short: 'PAXG', kind: 'crypto', src: 'binance', code: 'PAXGUSDT', digits: 2, cost: 0.001, pair: 'DXY', flip: true },
     { id: 'GBP/USD', name: 'Pound', short: 'GBP', kind: 'fx', src: 'biquote', code: 'GBPUSD', digits: 5, cost: 0.0001, pair: 'EUR/USD' }
   ];
   /* the eight above are the tested ones. The others come from markets.js: they can be opened, watched and practised on, but nobody has tested them here */
@@ -177,7 +177,7 @@
   }
   if (typeof document !== 'undefined') setTimeout(attic.sweep, 90e3);
 
-  /* ------------------------------------------------ days that the first source lost
+  /* ------------------------------------------------ days that the first source lost. Only the AI Pilot reads them, the charts stay as the source sends them
      On 31 July, 21 August and 4 December 2026, normal Fridays, its day lists have no candle for nearly every market. Such a hole looks like a gap on the day chart that never was, and the bigger picture counts these gaps.
      Its own four hour candles still hold a day for about six weeks, the second source for a year. A day that was found once is kept, 0 = nobody has it, so it was a holiday there */
   const LOST = 'ict_v8_days', KNOWN = Object.fromEntries('XAUUSD 20546 20665=4106.13,4107.02,4021.45,4047.06 20686=4526.58,4632.33,4509.19,4605.17 20791=3728.276,3789.724,3630.648,3784.51|USTEC 20665=28661.46,28799.41,28157.51,28474.91 20686=29303.7,29476.6,29161.95,29337.65 20791=27600.555,27718.045,26863.805,26944.545|US500 20665=7506.11,7539.51,7426.11,7516.51 20686=7662.45,7709.15,7661.45,7686.85 20791=7400.91,7411.91,7294.53,7305.58|EURUSD 20665=1.15231,1.15471,1.14553,1.15399 20686=1.16876,1.17113,1.16691,1.16767 20791=1.081295,1.086005,1.078975,1.083075|GBPUSD 20665=1.34603,1.34949,1.34002,1.34916 20686=1.36431,1.36757,1.36186,1.36438 20791=1.296475,1.301415,1.291815,1.299355|US30 20665=52616.55,52771.5,52126,52631.5 20686=52837,53375.45,52830,53302.45 20791=51138.95,51462.95,50861.05,50866.05|DE30 20259 20446 20448 20453 20546 20549 20574 20665=25771.8,25928.85,25584.35,25748.3 20686=26012.7,26172.25,25975.75,26107.2 20791=25858.75,26015.85,25694.35,25852.85 20811|UK100 20213 20234 20259 20325 20448 20546 20549 20577 20598 20665=10962.06,11006.31,10844.47,10887.72 20686=10760.85,10836.85,10739.85,10815.3 20696 20791=10960.1,11040.495,10947.1,10985.505 20815|JP225 20259 20665=64833,66043,63178.5,63818.5 20686=64960.5,66150,64895.5,65614.5 20791=61874,62179,59761,60186|HK50 20196 20199 20209 20213 20270 20362 20368 20390 20448 20501 20502 20503 20546 20549 20550 20574 20598 20623 20635 20665=26162.3,26166.85,25878.3,26166.3 20686=25793.8,26005.9,25791.8,26004.4 20727 20745 20791=22395,22564.9,22175.1,22291.1|FR40 20259 20448 20546 20549 20574 20665=8529.79,8592.49,8496.39,8551.49 20686=8476.8,8503.35,8451.05,8488.65 20791=8367.49,8406.995,8334.5,8340.255|STOXX50 20259 20446 20448 20453 20546 20549 20574 20665=6413.31,6448.31,6356.81,6391.81 20686=6445.01,6480.01,6440.01,6472.01 20791=6229.305,6247.3,6179.31,6194.81 20811|AUS200 20448 20546 20665=9048.41,9052.41,8873.01,8913.01 20686=9062.46,9097.16,9043.16,9088.36 20791=9159.28,9230.3,9146.31,9195.31|XAGUSD 20546 20665=59.073,59.159,57.029,57.668 20686=68.217,70.026,67.932,69.009 20791=45.708,46.483,43.115,46.318|XCUUSD 20083 20196 20199 20213 20234 20259 20325 20448 20546 20549 20577 20598 20661 20665 20669 20683 20684 20686 20696 20698 20706 20717 20718 20725 20731 20773=13331.395,13350.73,13205.8,13306.65 20782=11843.56,12039.53,11574.73,11646.16 20791=12453.465,12475.95,12015.31,12303.19 20815|XPTUSD 20546 20665=1657.76,1662.56,1617.31,1652.54 20686=1850.37,1911.52,1841.7,1879.54 20791=1355.42,1380.14,1310.76,1374.19|USOIL 20259 20546 20665 20686 20791=83.724,83.889,81.074,82.43|UKOIL 20196 20259 20546 20661 20665 20669 20683 20684 20686 20706 20717 20725 20731 20791=92.204,92.29,89.145,90.539|XNGUSD 20259 20546 20665 20686 20791=3.4429,3.4768,3.32975,3.33965|USDJPY 20665=160.183,160.877,157.524,157.651 20686=158.898,159.136,158.357,158.985 20791=160.9265,161.1695,160.3775,160.6825|AUDUSD 20665=0.70247,0.70447,0.69916,0.7041 20686=0.71189,0.71802,0.71189,0.71704 20791=0.66195,0.66278,0.65539,0.65842|USDCAD 20665=1.40119,1.40589,1.40038,1.40122 20686=1.3782,1.37821,1.37322,1.37677 20791=1.427245,1.428815,1.417615,1.421155|USDCHF 20665=0.8058,0.81287,0.8054,0.80729 20686=0.79963,0.80207,0.79833,0.80138 20791=0.852945,0.854475,0.849075,0.851915|NZDUSD 20665=0.58745,0.58956,0.58494,0.58934 20686=0.59531,0.5988,0.59513,0.59781 20791=0.53885,0.54019,0.53611,0.53823|EURGBP 20665=0.85606,0.85658,0.85425,0.85533 20686=0.85669,0.85765,0.85567,0.85584 20791=0.833985,0.836175,0.833165,0.833535|EURJPY 20665=184.589,185.169,181.846,181.93 20686=185.707,186.013,185.439,185.641 20791=174.0065,174.2665,173.6705,174.0315|GBPJPY 20665=215.618,216.32,212.517,212.7 20686=216.781,217.107,216.454,216.907 20791=208.643,208.901,208.024,208.782|DXY 20259 20665 20686 20791=105.0925,105.3105,104.643,104.898|XPDUSD 20546 20665=1317.74,1321.03,1260.66,1285.08 20686=1337.26,1369.42,1332.7,1351.98 20791=946.47,981.6,929.71,977.12|AUDJPY 20665=112.519,112.986,110.885,110.988 20686=113.115,114.166,113.107,113.992 20791=106.529,106.779,105.535,105.794|EURAUD 20665=1.64043,1.6408,1.63403,1.63914 20686=1.64176,1.64176,1.62708,1.62845 20791=1.63343,1.6483,1.63107,1.64498|GBPAUD 20665=1.91612,1.91829,1.91096,1.91619 20686=1.91644,1.91644,1.90004,1.90281 20791=1.95858,1.9745,1.95582,1.97347|EURCHF 20665=0.92854,0.93272,0.92832,0.93163 20686=0.93458,0.93633,0.9343,0.93575 20791=0.922255,0.923015,0.919825,0.922675|CADJPY 20665 20686 20791=112.758,113.23,112.57,113.069'.split('|').filter(Boolean).map((s) => { const [c, ...l] = s.split(' '); return [c, Object.fromEntries(l.map((x) => { const [d, v] = x.split('='); return [d, v ? v.split(',').map(Number) : 0]; }))]; }));
@@ -219,7 +219,7 @@
     const job = (async () => {
       if (m.src === 'binance') return clean(await binance(m, tf, o));
       if (broker.on && tf !== '1d' && m.tested) { try { const b = clean(await brokerCandles(m, tf, 500)); if (b.length > 50) return b; } catch (_) { /* fall back to Biquote */ } }
-      const l = o.from || o.limit || o.to ? clean(await biquote(m, tf, o, key)) : await complete(m, tf, key, () => e.rank, c && !c.busy ? c.p : null); return tf === '1d' ? entire(m, l, e.rank) : l;
+      return o.from || o.limit || o.to ? clean(await biquote(m, tf, o, key)) : complete(m, tf, key, () => e.rank, c && !c.busy ? c.p : null);
     })();
     if (o.from || o.limit) return job;
     e.p = job;
@@ -231,14 +231,14 @@
 
   /* Everything the engine needs for one chart. Only closed candles, except the chart's own live candle. */
   const higher = (tf) => (TF[tf] < HOUR ? '1h' : TF[tf] < 4 * HOUR ? '4h' : TF[tf] < DAY ? '1d' : tf === '1d' ? '1w' : '1M');
-  /* head: how long the first source may take before the second one is asked. sure: only the first source */
-  async function pack(id, tf, { to = null, rank = 1, head = 0, sure = false } = {}) {
+  /* head: how long the first source may take before the second one is asked. sure: only the first source. age: how old the chart's own list may be, when its last candle was late */
+  async function pack(id, tf, { to = null, rank = 1, head = 0, sure = false, age = 0 } = {}) {
     const m = market(id), t = to || now(), o = to ? { to, rank } : { rank, head, sure }, hi = higher(tf);
     const soft = (p) => p.catch(() => []); let short = false;
     /* the partner market only gives a bonus point, so the rules do not wait long for it */
     const partner = () => { let here = false; const p = soft(soon(m.pair, tf, o)).then((b) => { here = true; return b; }); return to || sure || rank > 1 ? p : Promise.race([p, new Promise((r) => setTimeout(() => { if (!here) short = true; r([]); }, head || 2500))]); };
     const [bars, m15, h1, d1, big, pair, first] = await Promise.all([
-      soon(id, tf, o), soon(id, '15m', o), soon(id, '1h', o), soon(id, '1d', { ...o, raw: true }), soon(id, hi, o),
+      soon(id, tf, age ? { ...o, maxAge: age } : o), soon(id, '15m', o), soon(id, '1h', o), soon(id, '1d', { ...o, raw: true }), soon(id, hi, o),
       m.pair && !(to && market(m.pair).src !== 'binance') ? partner() : [], soft(firstGaps(m, t, !!to, rank))
     ]);
     if (!to && rank <= 1) measure(m);
@@ -253,10 +253,10 @@
   }
 
   /* First presented gaps need the 1 minute chart. They are kept for the week. */
-  const FIRST = 'ict_v5_first_gaps';
+  const FIRST = 'ict_v10_first_gaps'; if (!read(FIRST, null)) { const o = read('ict_v5_first_gaps', null); if (o && typeof o === 'object') { for (const x of Object.values(o)) for (const d of Object.values(x || {})) if (d && typeof d === 'object') { delete d[90]; delete d.live90; } write(FIRST, o); } }
   async function firstGaps(m, t, past, rank) {
     const E = root.ICTEngine, p = E.ny(t), save = past ? {} : read(FIRST, {}), mine = save[m.id] || (save[m.id] = {});
-    const due = [90, 420, 570, 810].filter((w) => p.mins >= w + 4 && !(mine[p.day] || {})[w]);
+    const due = [420, 570, 810].filter((w) => p.mins >= w + 4 && !(mine[p.day] || {})[w]);
     if (due.length && p.wd >= 1 && p.wd <= 5) {
       const from = E.nyAt(p.day, due[0] - 25);
       const m1 = m.src === 'binance' ? await candles(m.id, '1m', past ? { from, to: t, limit: 1000 } : { from, limit: 1000 }) : past ? [] : await soon(m.id, '1m', { maxAge: MIN, rank });
@@ -604,6 +604,6 @@
     round();
   }
 
-  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, around, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles, closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON, dayLink, dayBars, holes: (id, l) => holes(market(id), l), mend: (id, l) => mend(market(id), l), remake(id, l, small) { const m = market(id), k = foundOf(m), r = remake(holes(m, l).filter((d) => !k[d]), small); for (const d of r.none) r.o[d] = 0; if (Object.keys(r.o).length) keepFound(m, r.o); return mend(m, l); } };
+  root.Feeds = { get synced() { return synced; }, TF, MARKETS, market, known, add, native, endOf, slotOf, build, workdays, soon, get pace() { return pace; }, older, around, reach, glance, yesterday, fee, dollars, worthOf, lotOf, wire, follow, now, syncClock, candles: (id, tf, o = {}) => (o.whole && tf === '1d' ? candles(id, tf, o).then((l) => entire(market(id), l, o.rank || 1)) : candles(id, tf, o)), closed, pack, since, tick, stream, board, quotes, whole, broker, checkBroker, bridgeHere: servedByBridge, brokerShift, brokerToUTC, brokerTime, getJSON, dayLink, dayBars, holes: (id, l) => holes(market(id), l), mend: (id, l) => mend(market(id), l), remake(id, l, small) { const m = market(id), k = foundOf(m), r = remake(holes(m, l).filter((d) => !k[d]), small); for (const d of r.none) r.o[d] = 0; if (Object.keys(r.o).length) keepFound(m, r.o); return mend(m, l); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Feeds;
 })(typeof window !== 'undefined' ? window : globalThis);

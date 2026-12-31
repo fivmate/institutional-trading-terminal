@@ -93,7 +93,6 @@
 .dt-wait > li { grid-template-columns: minmax(0, 1fr) auto; gap: 1px 18px; line-height: 1.36; } .dt-wait small { grid-column: 1 / -1; color: var(--muted); font-size: 14.5px; } .dt-wait .near { grid-column: 1 / -1; height: 4px; margin-top: 9px; border-radius: 4px; background: var(--off); overflow: hidden; } .dt-wait .near i { display: block; height: 100%; border-radius: 4px; background: var(--sun); transition: width 1s var(--out); } .dt-keep { margin-top: 14px; color: var(--muted); font-size: 15px; }
 .dt[data-tone="go"] { color: var(--text); } .dt[data-tone="go"] .dt-b b { font-weight: var(--wb); }
 .dt[data-tone="go"] input { --well: rgb(255 250 246 / .62); --well-edge: inset 0 1px 3px rgb(90 40 16 / .35), 0 0 0 1px rgb(90 40 16 / .22); }
-:root[data-theme$="-light"] .dt[data-tone="go"] input { --well: rgb(255 255 255 / .1); --well-edge: inset 0 0 0 1px rgb(255 255 255 / .34); }
 .dt .btn.ink:hover { background: #2c211b; }
 
 #heroPlan.due::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sun), transparent 72%); }

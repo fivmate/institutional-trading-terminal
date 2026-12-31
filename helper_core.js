@@ -7,14 +7,14 @@
  * It can do two things: ask web addresses, and wake itself up. It cannot see your mail, your files or your calendar.
  * What it keeps, inside the script itself: the address of your phone, your choice of messages, the settings your plan needs, and the practice of the AI Pilot. No password and no key of a broker.
  *
- * On the mornings of the ICT plan (09:45 to 11:00 in New York) it reads the five minute candles of the Nasdaq and says at once when the trade comes.
+ * While your computer is off, it reads the 5 and 15 minute candles of your favourites and tells you their study signals, when you want them on your phone.
  * Once a day, after the daily close (00:00 UTC), it reads the day candles and works out what comes: the steps of your plan, the trades of the AI Pilot, the news of the next days.
  * It runs the same files as the website for that, in a page that nobody sees. So it comes to the same results and says them in the same words.
  */
 var TerminalHelper = (function () {
   'use strict';
   const MIN = 6e4, HOUR = 36e5, DAY = 864e5, VERSION = 1, STALE = 48 * HOUR, box = PropertiesService.getScriptProperties();
-  const FILES = ['ict_engine', 'ict_setups', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'night_plan', 'ict_plan', 'night_shift', 'playbook', 'my_plan', 'mind_day', 'pilot_core', 'pilot_data', 'pilot', 'alert_words'];
+  const FILES = ['ict_engine', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'night_plan', 'night_shift', 'playbook', 'my_plan', 'mind_day', 'pilot_core', 'pilot_data', 'pilot', 'alert_words'];
   let SITE = '', WORD = '', clock = null, all = {};
 
   /* ============================================================ the notes. One note may be 9 KB long, so a longer one is cut into pieces */
@@ -37,8 +37,14 @@ var TerminalHelper = (function () {
   function nextAt(S, t, at, week = true) { const m = mins(at); for (let d = 0; d < 9; d++) { const p = parts(S, t + d * DAY), x = t + d * DAY + (m - p.mins) * MIN, y = Math.floor(x / MIN) * MIN; if (y > t && !(week && (parts(S, y).wd === 0 || parts(S, y).wd === 6))) return y; } return t + DAY; }
 
   /* ============================================================ a page that nobody sees: the files of the website, a memory with your settings, and nothing to draw on */
-  function terminal(S) {
-    const texts = UrlFetchApp.fetchAll(FILES.map((f) => ({ url: `${SITE}${f}.js`, muteHttpExceptions: true }))).map((r, i) => { if (r.getResponseCode() !== 200) throw new Error(`the website did not answer (${FILES[i]}.js)`); return r.getContentText('UTF-8'); });
+  const load = (files) => UrlFetchApp.fetchAll(files.map((f) => ({ url: `${SITE}${f}.js`, muteHttpExceptions: true }))).map((r, i) => { if (r.getResponseCode() !== 200) throw new Error(`the website did not answer (${files[i]}.js)`); return r.getContentText('UTF-8'); });
+  /* the same files for an hour, so that the website is not asked every five minutes. One piece of this memory holds 100 KB */
+  function loadKept(files) {
+    const c = CacheService.getScriptCache(), h = c.getAll(files.flatMap((f) => [`f|${f}|0`, `f|${f}|1`])), miss = files.filter((f) => !h[`f|${f}|0`]), o = {}; files.forEach((f) => { if (h[`f|${f}|0`]) o[f] = h[`f|${f}|0`].slice(1) + (h[`f|${f}|0`][0] === '2' ? h[`f|${f}|1`] || '' : ''); if (h[`f|${f}|0`] && h[`f|${f}|0`][0] === '2' && !h[`f|${f}|1`]) miss.push(f); });
+    if (miss.length) load(miss).forEach((s, i) => { const f = miss[i], two = s.length > 90000; o[f] = s; try { c.put(`f|${f}|0`, `${two ? 2 : 1}${s.slice(0, 90000)}`, 3600); if (two) c.put(`f|${f}|1`, s.slice(90000), 3600); } catch (_) { /* then it is asked again */ } }); return files.map((f) => o[f]);
+  }
+  function terminal(S, few) {
+    const files = few || FILES, texts = few ? loadKept(files) : load(files);
     const none = () => undefined, nil = new Proxy(function () { /* nothing */ }, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () { /* empty */ } : k === 'then' ? undefined : k === 'length' ? 0 : k === 'toString' ? () => '' : nil), set: () => true, has: () => true, apply: () => nil, construct: () => nil, deleteProperty: () => true });
     const store = { ...(S.store || {}), ...(all.days ? { ict_v8_days: JSON.stringify(get('days', {})) } : {}) }, memory = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: none, length: 0 };
     /* the clock of your computer: the time zone of Google's computer says nothing about you */
@@ -50,8 +56,8 @@ var TerminalHelper = (function () {
     const T = { Charts: { esc: (s) => String(s) }, TrackRecord: {}, SoundFX: { isMuted: () => true }, Panels: { toast: none }, addEventListener: none, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none }), localStorage: memory, document: nil, performance: { now: () => 1e9 } }; T.window = T;
     const give = { window: T, self: T, document: nil, localStorage: memory, sessionStorage: memory, navigator: { userAgent: '', language: 'en' }, location: { protocol: 'https:', hash: '', href: SITE, hostname: '', port: '', origin: '', pathname: '/' }, history: nil, addEventListener: none, removeEventListener: none, dispatchEvent: none, setTimeout: () => 0, clearTimeout: none, setInterval: () => 0, clearInterval: none, requestAnimationFrame: () => 0, cancelAnimationFrame: none, matchMedia: T.matchMedia, getComputedStyle: () => nil, performance: T.performance, fetch: () => Promise.reject(new Error('no page')), WebSocket: nil, BroadcastChannel: nil, AbortController: nil, Path2D: nil, ResizeObserver: nil, MutationObserver: nil, IntersectionObserver: nil, Image: nil, Audio: nil, Date: Day, Intl: words, atob, btoa, console: { log: none, warn: none, error: none, info: none }, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800 };
     const keys = Object.keys(give), values = keys.map((k) => give[k]);
-    texts.forEach((code, i) => { try { (0, eval)(`(function (${keys.join(', ')}) {${code}\n})`)(...values); } catch (e) { throw new Error(`${FILES[i]}.js: ${e.message}`); } });
-    T.NightShift = { usual: S.usual || {}, useSize: !!S.useSize }; if (S.money >= 10) T.Playbook.my.money = S.money; T.memory = store; return T;
+    texts.forEach((code, i) => { try { (0, eval)(`(function (${keys.join(', ')}) {${code}\n})`)(...values); } catch (e) { throw new Error(`${files[i]}.js: ${e.message}`); } });
+    T.memory = store; if (few) return T; T.NightShift = { usual: S.usual || {}, useSize: !!S.useSize }; if (S.money >= 10) T.Playbook.my.money = S.money; return T;
   }
   /* the day candles of some markets. One that does not answer is left out */
   function candles(T, ids) {
@@ -89,26 +95,53 @@ var TerminalHelper = (function () {
     put('work', work); return T;
   }
 
-  /* ============================================================ the ICT plan counts in minutes. On its mornings the prices are read right after every five minute candle, until the first gap has come: then the day is decided. A running trade is looked at at every waking until half of it is out, and once more just before its hour */
-  const T5 = 5 * MIN, LOOK = [585, 660] /* 09:45 to 11:00 in New York, the ends of the candles that can bring the gap */, REST = 7000 /* so long a finished candle takes to arrive */;
-  const nyShift = (t) => { const y = new Date(t).getUTCFullYear(), sun = (m, n) => Date.UTC(y, m, 1 + ((7 - new Date(Date.UTC(y, m, 1)).getUTCDay()) % 7) + (n - 1) * 7); return (t >= sun(2, 2) + 7 * HOUR && t < sun(10, 1) + 6 * HOUR ? -4 : -5) * HOUR; };
-  const nyDay = (t) => Math.floor((t + nyShift(t)) / DAY), nyAt = (d, m) => { const x = d * DAY + m * MIN; return x - nyShift(x + 5 * HOUR); }, workday = (d) => { const w = (((d + 4) % 7) + 7) % 7; return w > 0 && w < 6; };
-  const follows = (S) => { if (!S.prefs.on.plan[1] || !S.store) return false; try { return JSON.parse(S.store.ict_v8_plan_set || '{}').on !== false; } catch (_) { return true; } };
-  function ict(S, t, go, soon, late) {
-    if (!follows(S)) return; const d = nyDay(t); let n = get('ict', {}), run = n.run && t < n.run.out + 12 * MIN ? n.run : null; /* a waking a little after the hour still says the end */
-    const today = () => workday(d) && n.done !== d && t < nyAt(d, LOOK[1]) + REST + T5, end = Math.min(nyAt(d, LOOK[1]), Math.floor((t - REST + 1000) / T5) * T5), fresh = today() && end >= nyAt(d, LOOK[0]) && !(n.e >= end), last = run && t >= run.out - MIN && !run.end;
-    if (fresh || last || (run && !run.half && t - (n.at || 0) >= 4 * MIN)) {
-      const o = { ...n, at: t }; if (fresh) o.e = end; try {
-        let ticks = []; try { ticks = [].concat(JSON.parse(S.store.ict_v7_ticks || '[]')); } catch (_) { /* none */ }
-        const T = terminal({ ...S, store: { ...S.store, ...(S.bal > 0 ? { ict_apex_balance: String(S.bal) } : {}), ict_v7_ticks: JSON.stringify(run ? [...ticks, run.key] : ticks) } }), I = T.ICTPlan; if (!seat(T, candles(T, ['QQQ']), t)) throw new Error('the price list did not answer');
-        let C = []; for (let k = 0; k < 4; k++) { try { const r = UrlFetchApp.fetch(T.Feeds.dayLink('QQQ', 120, '5m'), { muteHttpExceptions: true }); if (r.getResponseCode() === 200) C = T.Feeds.closed(T.Feeds.dayBars('QQQ', JSON.parse(r.getContentText())), T5, Date.now()); } catch (_) { /* once more */ } if (C.length && (!fresh || C[C.length - 1].time + T5 >= end)) break; Utilities.sleep(3500); }
-        const now = last ? Math.min(Date.now(), run.out - 1) : Date.now(); if (!C.length || !I.look(C, now)) throw new Error('no candles'); if (fresh && I.works(d) && C[C.length - 1].time + T5 < end) throw new Error('the last candle is not there yet'); const z = I.state(now), g = I.list.filter((x) => x.d === d).pop();
-        if (z.phase === 'off' || (z.known && !z.side) || (z.none && !z.none.hole) /* a hole in the candles can be filled a moment later */ || g) o.done = d; o.run = g && g.st !== 'DONE' ? { key: `ict|${d}|${g.key}`, out: g.out, ...(g.st === 'HALF' ? { half: 1 } : {}), ...(last ? { end: 1 } : {}) } : null;
-        for (const s of T.MyPlan.ict(now)) if (s.due && !ticks.includes(s.key)) { const open1 = !!s.head; const m = { ...T.AlertWords.ict([s], !open1 && !ticks.includes(o.run ? o.run.key : '')), until: open1 ? g.t + I.LATE : g.out + (last ? HOUR : 0) }; put('mail', [...get('mail', []).filter((x) => t <= x.until && x.m.ks[0] !== m.ks[0]), { at: t, until: m.until, m }].slice(-12)); go(m); } delete o.err;
-      } catch (e) { o.err = String((e && e.message) || e).slice(0, 160); if (fresh && t - end < 3.5 * MIN) { o.e = n.e; soon(t + 30e3); } if (last) soon(t + 30e3); } put('ict', o); n = o; run = o.run;
-    }
-    if (today() && Math.max(end + T5, nyAt(d, LOOK[0])) <= nyAt(d, LOOK[1])) soon(Math.max(end + T5, nyAt(d, LOOK[0])) + REST); else { let k = d + 1; while (!workday(k)) k++; soon(nyAt(k, LOOK[0]) + REST); }
-    if (run) { if (!run.half) late(t + 4 * MIN); if (!run.end) soon(run.out - 50e3); }
+  /* ============================================================ the study signals, while your computer is off
+     The same rules as the watch of the page (study_watch.js), for your favourites on 5m and 15m. The page says every few minutes that it watches itself, then nothing is read here.
+     The lists stay in Google's quick memory and only their ends are asked for. Google gives 90 minutes a day for everything. The readings may take 28 of them and stop at 72 in all: your plan and the AI Pilot come first */
+  const Q15 = 15 * MIN, read = (s) => { try { return JSON.parse(s || '{}') || {}; } catch (_) { return {}; } };
+  /* several questions at once. When one address cannot be reached at all, Google gives up on all of them, so then they are asked one by one */
+  function ask(l) { const say = (r) => (r.getResponseCode() === 200 ? r.getContentText('UTF-8') : ''), q = l.map((url) => ({ url, muteHttpExceptions: true })); try { return UrlFetchApp.fetchAll(q).map(say); } catch (_) { return q.map(({ url, ...o }) => { try { return say(UrlFetchApp.fetch(url, o)); } catch (e) { return ''; } }); } }
+  let started = 0; const EYES = ['ict_engine', 'trend_engine', 'feeds', 'markets_data', 'markets', 'news_radar', 'adaptive_memory', 'account', 'chart_renderer', 'overnight', 'core', 'alert_words'], WATCHED = 6, STUDY = 28 * MIN, BOOK = { '5m': 620, '15m': 420, '1h': 520, '1d': 520 }, most = (x) => (x.m.src === 'binance' ? 1000 : BOOK[x.tf]); /* as many as the page gets */
+  const spent = (name, t) => { const [d, ms] = String(all[name] || '').split('|').map(Number); return d === Math.floor(t / DAY) ? ms || 0 : 0; }, spend = (name, t, ms) => line(name, `${Math.floor(t / DAY)}|${spent(name, t) + Math.round(ms)}`);
+  const listed = (m, s) => { const j = JSON.parse(s), l = Array.isArray(j) ? j.map((k) => [+k[0], +k[1], +k[2], +k[3], +k[4]]) : (j.bars || []).map((b) => [Date.parse(b.openTime), +b.open, +b.high, +b.low, +b.close]); return l.filter((c) => c.every((v) => Number.isFinite(v) && v > 0)).sort((a, b) => a[0] - b[0]); };
+  function lists(T, want, t, stop, wait1) {
+    const F = T.Feeds, cache = CacheService.getScriptCache(), had = cache.getAll([...want.keys()].map((k) => `l|${k}`)), small = new Map(), save = {}; let whole = 0;
+    const put1 = (k, x) => { x.at = t; save[`l|${k}`] = JSON.stringify({ at: t, f: x.f, l: x.l.map((c) => [c[0] / MIN, c[1], c[2], c[3], c[4]]) }); };
+    for (const [k, x] of want) { let o = null; try { o = JSON.parse(had[`l|${k}`] || 'null'); } catch (_) { /* then the whole list again */ } x.l = o && t - o.f < 26 * HOUR ? o.l.map((c) => [c[0] * MIN, c[1], c[2], c[3], c[4]]) : []; x.at = x.l.length ? o.at : 0; x.f = x.l.length ? o.f : 0; const s = small.get(x.id); if (!s || x.ms < s.ms) small.set(x.id, x); }
+    const fetch1 = (todo) => { const q = todo.map(([k, x]) => { const last = x.l.length ? x.l[x.l.length - 1][0] : 0, gone = last ? Math.ceil((t - last) / x.ms) + 4 : 1e4, full = gone > 90; return { k, x, full, url: F.dayLink(x.id, full ? (x.m.src === 'binance' ? 1000 : 500) : gone, x.tf) }; });
+      for (let i = 0; i < q.length; i += 10) { if (Date.now() > stop) return; /* the rest comes with the next reading */ const part = q.slice(i, i + 10), r = ask(part.map((y) => y.url)); part.forEach((y, n) => { let l = []; try { l = listed(y.x.m, r[n]); } catch (_) { /* no list */ } const x = y.x; if (!l.length) return; const end = x.l.length > 1 ? x.l[x.l.length - 2] : null, same = end && l.find((c) => c[0] === end[0]); if (!y.full && (!end || !same || same[4] !== end[4])) { cache.remove(`l|${y.k}`); x.l = []; x.at = 0; return; } /* its end does not fit: the next reading asks for the whole list */
+        if (y.full) { whole++; x.l = []; x.f = t; } const by = new Map(x.l.map((c) => [c[0], c])); for (const c of l) by.set(c[0], c); x.l = [...by.values()].sort((g, h) => g[0] - h[0]).slice(-most(x)); put1(y.k, x); }); } };
+    /* the smallest candles are asked for, the bigger ones go on with them: the source builds them the same way (compared on nine markets) */
+    fetch1([...want].filter(([k, x]) => !(wait1.includes(k) && !x.l.length) && (!x.l.length || (x === small.get(x.id) && Math.floor(t / x.ms) !== Math.floor(x.at / x.ms))))); const rest = [];
+    for (const [k, x] of want) { const s = small.get(x.id); if (x === s || !x.l.length || x.at === t) continue; const from = x.l[x.l.length - 1][0]; if (!s.l.length) continue; if (s.l[0][0] > from) { rest.push([k, x]); continue; }
+      const by = new Map(); for (const c of s.l) { if (c[0] < from) continue; const at = Math.floor(c[0] / x.ms) * x.ms, z = by.get(at); if (z) { z[2] = Math.max(z[2], c[2]); z[3] = Math.min(z[3], c[3]); z[4] = c[4]; } else by.set(at, [at, c[1], c[2], c[3], c[4]]); } if (by.size) x.l = [...(by.has(from) ? x.l.slice(0, -1) : x.l), ...by.values()].slice(-most(x)); if (t - x.at > 3 * HOUR) put1(k, x); }
+    if (rest.length) fetch1(rest); if (Object.keys(save).length) try { cache.putAll(save, 21600); } catch (_) { /* then they are asked for again */ }
+    for (const x of want.values()) x.b = x.l.map((c) => ({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] })); return whole;
+  }
+  /* the first gaps of the day need the 1 minute chart, three times a day (see firstGaps in feeds.js) */
+  function firsts(T, ids, t, stop) {
+    const E = T.ICTEngine, F = T.Feeds, p = E.ny(t), save = get('gaps', {}), todo = []; if (p.wd >= 1 && p.wd <= 5) for (const id of ids) { const mine = save[id] || (save[id] = {}); if (t - (mine.no || 0) < 14 * MIN) continue; const due = [420, 570, 810].filter((w) => p.mins >= w + 4 && !(mine[p.day] || {})[w]); if (due.length) todo.push({ id, due, mine, url: F.dayLink(id, Math.min(500, Math.ceil((t - E.nyAt(p.day, due[0] - 35)) / MIN) + 2), '1m') }); }
+    if (todo.length && Date.now() < stop) { const r = ask(todo.map((x) => x.url)); todo.forEach((x, i) => { let m1 = []; try { m1 = listed(F.market(x.id), r[i]).map((c) => ({ time: c[0], open: c[1], high: c[2], low: c[3], close: c[4] })); } catch (_) { /* no list */ } if (!m1.length) { x.mine.no = t; return; } delete x.mine.no; const got = E.firstPresented(F.closed(m1, MIN, t), p.day), day = x.mine[p.day] || (x.mine[p.day] = {}); for (const w of x.due) { const covered = m1[0].time <= E.nyAt(p.day, w + 1), list = got.filter((g) => g.win === E.hm(w)); if (covered && (p.mins >= w + 31 || list.some((g) => g.disp))) day[w] = list; else if (p.mins >= w + 31) day[w] = day[`live${w}`] || []; else day[`live${w}`] = list; } }); }
+    for (const [k, x] of Object.entries(save)) { for (const d of Object.keys(x)) if (+d < p.day - 6) delete x[d]; if (!Object.keys(x).length) delete save[k]; } put('gaps', save); return (id) => Object.values(save[id] || {}).flatMap((d) => Object.entries(d).filter(([k]) => !/^(live)?90$/.test(k) /* another version's */ && !(k.startsWith('live') && d[k.slice(4)])).flatMap(([, l]) => l));
+  }
+  function signals(S, t, go, late, free) {
+    const now0 = Date.now();
+    const o = S.prefs.on.signal, w = read((S.store || {}).ict_v8_watch), tfs = ['5m', '15m'].filter((x) => !Array.isArray(w.tfs) || w.tfs.includes(x)); if (!o || !o[1] || !S.store || w.on === false || !tfs.length) return; if (t - (+all.watch || 0) < 8 * MIN) return late((+all.watch || 0) + 8 * MIN); /* the page watches */
+    const n = get('eyes', {}), used = spent('study', t), quarter = Math.floor(t / Q15), turn1 = quarter !== n.q; late(t + 3.5 * MIN); if (t - (n.at || 0) < 3.5 * MIN || spent('ran', t) > 72 * MIN || free < (n.long === false ? 75e3 : 135e3) || Date.now() - started > 150e3 || (n.bad && t - n.at < Math.min(60, 5 * 2 ** n.bad) * MIN - 90e3)) return;
+    /* how many readings the rest of the day can pay for. First every quarter of an hour, then every five minutes from 2:00 to 5:00 and 7:30 to 11:30 New York, then until 16:00, then all day */
+    const cost = Math.max(1000, n.cost || 6000), can = (STUDY - used) / cost, left = (DAY - (t % DAY)) / Q15, h = ((t % DAY) + shift(S.zones && S.zones['America/New_York'], t)) / HOUR, until = (a, b) => Math.max(0, b - Math.max(a, h)), prime = (h >= 2 && h < 5) || (h >= 7.5 && h < 11.5), keep = prime ? 1 : (until(2, 5) + until(7.5, 11.5)) * 8; if (can < 1 || (turn1 ? can < left && t - (n.at || 0) < (left / can) * Q15 - 2 * MIN : can < left * 3 && !(h >= 2 && h < 16 && can >= left + keep))) return;
+    if (t % (5 * MIN) < 9e3) Utilities.sleep(9e3 - (t % (5 * MIN))); /* the candle that has just ended needs a moment to arrive */ t = Date.now(); const before1 = t; let err = '', long = false, gone = [], bad = 0;
+    try {
+      const T = terminal({ ...S, store: { ...S.store, ...(S.store.ict_v5_favs ? { ict_v8_first: '1' } : {}) } }, EYES), F = T.Feeds, E = T.ICTEngine, A = T.App, favs = T.Markets.favs.filter((id) => F.market(id) && A.trades(id)).slice(0, WATCHED), want = new Map(), need = (id, tf) => { const m = id && F.market(id); if (m && F.native(m, tf)) want.set(`${id}|${tf}`, { id, tf, m, ms: F.TF[tf] }); };
+      for (const id of favs) { const m = F.market(id); for (const tf of [...tfs, '15m', '1h', '1d']) need(id, tf); for (const tf of tfs) { need(m.pair, tf); need(m.also, tf); } }
+      if (favs.length) {
+        /* one question may hang for a minute, so the last one starts well before the next exact message, and a run ends after six minutes */ const stop = Math.min(started + 200e3, now0 + free - 70e3); long = lists(T, want, t, stop, turn1 ? [] : n.gone || []) > 6; gone = [...want].filter(([, x]) => !x.b.length).map(([k]) => k); bad = favs.every((id) => gone.includes(`${id}|${tfs[0]}`)) ? (n.bad || 0) + 1 : 0; /* no price at all: the next try comes later each time */ const first = firsts(T, favs, t, stop), miss = (id, tf) => gone.includes(`${id}|${tf}`), of = (id, tf) => (want.get(`${id}|${tf}`) || { b: [] }).b, shut = (id, tf) => F.closed(of(id, tf), F.TF[tf], t);
+        for (const tf of tfs) { if (tf === '15m' && !turn1) continue; const ms = F.TF[tf]; for (const id of favs) { const m = F.market(id), bars = shut(id, tf), end = bars.length ? bars[bars.length - 1].time : 0; if (bars.length < 30 || end < Math.floor(t / ms) * ms - 3 * ms || ['15m', '1h', '1d'].some((x) => miss(id, x)) || [m.pair, m.also].some((p) => p && miss(p, tf) && !(n.gone || []).includes(`${p}|${tf}`))) continue; /* a partner that did not answer: this chart waits for the next reading, then it goes on without */ const d1 = of(id, '1d');
+          const e = E.create({ id, tfMs: ms, kind: m.kind, cost: m.cost, settings: A.rules, feed: E.makeFeed({ m15: shut(id, '15m'), h1: shut(id, '1h'), d1, kind: m.kind }), htf: { bars: shut(id, '1h'), ms: HOUR, label: '1H' }, daily: { bars: F.closed(F.workdays(m, '1d', d1), DAY, t) }, corr: { bars: shut(m.pair, tf), sign: m.flip ? -1 : 1, name: m.pair ? F.market(m.pair).say || F.market(m.pair).name : '', also: m.also ? { bars: shut(m.also, tf), sign: 1, name: F.market(m.also).name.toLowerCase() } : null }, first: first(id), events: A.events(id) });
+          for (const b of bars) e.push(b); for (const g of e.signals) if ((g.st === 'ARMED' || g.st === 'FILLED') && t - g.time <= 3 * ms) go({ ...T.AlertWords.study(g, { id, tf, m, ms, bars: of(id, tf) }), until: g.time + 3 * ms }); } }
+      }
+    } catch (e) { err = String((e && e.message) || e).slice(0, 160); }
+    const took = Date.now() - before1; spend('study', t, took); put('eyes', { at: t, q: quarter, long, took, cost: long ? n.cost || 0 : Math.round(((n.cost || took) * 3 + took) / 4), n: (n.n || 0) + 1, gone, bad, err });
   }
 
   /* ============================================================ sending */
@@ -145,21 +178,21 @@ var TerminalHelper = (function () {
     if (on.news[1]) for (const g of get('news', [])) { if (g.ts < t + MIN / 2) continue; const k = before(S.prefs), left = (g.ts - t) / MIN, m = k.filter((x) => left <= x + 0.3).pop(); if (m != null) { const n = Math.max(1, Math.round(left)); go({ kind: 'news', ks: [`news|${g.ts}|${m}`], to: '#floor', until: g.ts, title: `In ${n === 1 ? '1 minute' : n % 60 === 0 ? (n === 60 ? '1 hour' : `${n / 60} hours`) : `${n} minutes`}: ${g.what}`, text: g.text, a: { ...g.a, m: n } }); } for (const x of k) soon(g.ts - x * MIN); }
     if (on.plan[1]) for (const x of get('plan', [])) { if (x.at > t) { soon(x.at); if (x.open) soon(x.at - 8 * MIN); } else if (t <= x.until) go({ ...x.m, until: x.until }); }
     const mail = get('mail', []), rest = []; for (const x of mail) { if (t > x.until) continue; const o = on[x.m.kind]; if (!o || o[1]) go({ ...x.m, until: x.until }); if (!told(x.m.ks) || missing(x.m.ks)) rest.push(x); } if (mail.length !== rest.length) put('mail', rest);
-    if (on.day[1] && S.store) { const p = parts(S, t), m = mins(S.prefs.at), k = `day|${p.day}`; if (p.wd > 0 && p.wd < 6 && p.mins > m && p.mins < m + 120 && (!told([k]) || missing([k]))) { try { if (!T) T = terminal(S); const q = T.Feeds.quotes.get('QQQ'); if (!q || !q.days) seat(T, candles(T, PLAN), t); const I = T.ICTPlan; if (I && I.on && !I.ready) try { I.look(T.Feeds.closed(T.Feeds.dayBars('QQQ', JSON.parse(UrlFetchApp.fetch(T.Feeds.dayLink('QQQ', 120, '5m')).getContentText())), 5 * MIN, t), t); } catch (_) { /* then without its hour */ } const b = get('pilot', null), n = b && b.day / DAY === dayNo(t) ? b.open - (b.wait || 0) : 0; go({ ...T.AlertWords.brief(t, S.prefs, n ? `The AI Pilot has ${n} practice trade${n === 1 ? '' : 's'} open.` : ''), until: t + 3 * HOUR }); } catch (e) { soon(t + 10 * MIN); } } /* one minute after the page, which also knows what you earned yesterday */ soon(nextAt(S, t - MIN, S.prefs.at) + MIN); }
-    ict(S, t, go, soon, late);
+    if (on.day[1] && S.store) { const p = parts(S, t), m = mins(S.prefs.at), k = `day|${p.day}`; if (p.wd > 0 && p.wd < 6 && p.mins > m && p.mins < m + 120 && (!told([k]) || missing([k]))) { try { if (!T) T = terminal(S); const q = T.Feeds.quotes.get('QQQ'); if (!q || !q.days) seat(T, candles(T, PLAN), t); const b = get('pilot', null), n = b && b.day / DAY === dayNo(t) ? b.open - (b.wait || 0) : 0; go({ ...T.AlertWords.brief(t, S.prefs, n ? `The AI Pilot has ${n} practice trade${n === 1 ? '' : 's'} open.` : ''), until: t + 3 * HOUR }); } catch (e) { soon(t + 10 * MIN); } } /* one minute after the page, which also knows what you earned yesterday */ soon(nextAt(S, t - MIN, S.prefs.at) + MIN); }
+    signals(S, Date.now(), go, late, Math.min(...next, Infinity) - Date.now());
     put('tries', tries); const w = get('work', {}), b = get('pilot', null); for (const k of ['news', 'plan', 'pilot']) if (wants(S, k) && (S.store || k === 'news')) late(Math.max((w[k] && w[k].again) || 0, w[k] && w[k].day >= dayNo(t) ? (dayNo(t) + 1) * DAY + 2.5 * MIN : 0)); if (b && b.open && on.bot[1]) late(Math.max(b.at + (b.wait ? 20 : 60) * MIN, w.pulse || 0));
     return [next.length ? Math.min(...next) : t + 6 * HOUR, work1.length ? Math.min(...work1) : Infinity];
   }
   /* Google wakes it up every five minutes, but not to the second. Is something due before the next time, it waits for the right moment. It may work 90 minutes a day, so the waiting has a limit */
   function tick() {
-    const end = Date.now() + 5 * MIN; for (let i = 0; i < 6; i++) {
-      const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return { ok: true }; let next = 0; try { open(); const r = round(Date.now()); next = r[0]; line('next', Math.min(...r)); line('beat', Date.now()); } finally { lock.releaseLock(); }
-      const t = Date.now(), rest = next - t, day = Math.floor(t / DAY), slept = all.slept && all.slept.split('|')[0] === String(day) ? +all.slept.split('|')[1] : 0; if (rest > 285e3 || t + rest + 25e3 > end || slept > (get('ict', {}).run ? 50 : 45) * MIN) break; if (rest > 0) { line('slept', `${day}|${slept + rest}`); Utilities.sleep(rest + 200); }
+    const end = Date.now() + 5 * MIN; for (let i = 0; i < 6; i++) { const began = Date.now(); if (!i) started = began;
+      const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return { ok: true }; let next = 0; try { open(); const r = round(Date.now()); next = r[0]; line('next', Math.min(...r)); line('beat', Date.now()); spend('ran', began, Date.now() - began + (i ? 0 : 1500)); /* Google counts the start too */ } finally { lock.releaseLock(); }
+      const t = Date.now(), rest = next - t, day = Math.floor(t / DAY), slept = all.slept && all.slept.split('|')[0] === String(day) ? +all.slept.split('|')[1] : 0; if (rest > 285e3 || t + rest + 25e3 > end || slept > 45 * MIN || spent('ran', t) + Math.max(0, rest) > 84 * MIN) break; if (rest > 0) { line('slept', `${day}|${slept + rest}`); spend('ran', t, rest); Utilities.sleep(rest + 200); }
     } return { ok: true };
   }
 
   /* ============================================================ what the terminal and the phone may ask. Every question carries the secret word */
-  function state() { const S = get('set', null), w = get('work', {}), t = Date.now(), p = get('pilot', null); return { ok: true, v: VERSION, now: t, pub: pub(), devs: get('devs', []).map(({ id, n, at, ok, gone, bad, bare }) => ({ id, n, at, ok, gone, bad, bare })), prefs: S ? S.prefs : null, stamp: S ? S.stamp : 0, main: S ? S.main || '' : '', work: Object.fromEntries(['news', 'plan', 'pilot'].filter((k) => w[k]).map((k) => [k, { at: w[k].at || 0, err: w[k].err && (w[k].bad || 0) > (w[k].at || 0) ? w[k].err : '' }])), beat: +all.beat || 0, next: +all.next || 0, plan: get('plan', []).filter((x) => x.at > t - HOUR).map((x) => [x.at, x.m.title]), news: get('news', []).filter((x) => x.ts > t).slice(0, 4).map((x) => [x.ts, x.what]), practice: p ? { at: p.at, day: p.day, open: p.open } : null, log: get('log', []) }; }
+  function state() { const S = get('set', null), w = get('work', {}), t = Date.now(), p = get('pilot', null); return { ok: true, v: VERSION, now: t, pub: pub(), devs: get('devs', []).map(({ id, n, at, ok, gone, bad, bare }) => ({ id, n, at, ok, gone, bad, bare })), prefs: S ? S.prefs : null, stamp: S ? S.stamp : 0, main: S ? S.main || '' : '', work: Object.fromEntries(['news', 'plan', 'pilot'].filter((k) => w[k]).map((k) => [k, { at: w[k].at || 0, err: w[k].err && (w[k].bad || 0) > (w[k].at || 0) ? w[k].err : '' }])), eyes: all.eyes ? get('eyes', {}) : null, ran: spent('ran', t), beat: +all.beat || 0, next: +all.next || 0, plan: get('plan', []).filter((x) => x.at > t - HOUR).map((x) => [x.at, x.m.title]), news: get('news', []).filter((x) => x.ts > t).slice(0, 4).map((x) => [x.ts, x.what]), practice: p ? { at: p.at, day: p.day, open: p.open } : null, log: get('log', []) }; }
   const wake = () => line('next', 0), okPrefs = (p) => p && p.on && ['news', 'bot', 'plan', 'day'].every((k) => Array.isArray(p.on[k]));
   const first = (d, note1) => { const m = { kind: 'test', title: 'Your phone is connected.', text: 'The terminal writes to you here from now on. Tap to open it.', to: '#floor', a: { k: 'hello', n: d.n } }, r = send(m, Date.now(), false, d.id); if (note1) note(m, Date.now(), r); return r; };
   const DO = {
@@ -185,6 +218,8 @@ var TerminalHelper = (function () {
     },
     test(j) { const t = Date.now(), r = send(j.m, t, false, j.id); note({ ...j.m, kind: 'test' }, t, r); return { ...state(), sent: r }; },
     here(j) { line('here', Date.now()); if (Array.isArray(j.ks)) mark(j.ks.slice(0, 20).map(String), Date.now()); return { ok: true }; },
+    /* the page watches your favourites itself. g: the first gaps of the week, when they changed */
+    watch(j) { line('watch', j.off ? 0 : Date.now()); if (j.g) { const g = read(j.g); if (g && typeof g === 'object') put('gaps', g); } return { ok: true }; },
     /* the practice of the AI Pilot as the page knows it. The newer one counts, and what happened before is not told */
     /* the page on your phone shows the same practice as your computer */
     practice() { const p = get('pilot', null), S = get('set', null); return { ok: true, s: p ? p.s : '', bot: (S && S.store && S.store.ict_v6_bot) || '{}' }; },
@@ -198,5 +233,5 @@ var TerminalHelper = (function () {
     let j = null; try { j = JSON.parse(text); } catch (_) { return { ok: false, say: 'This question was not readable.' }; } if (!j || j.k !== WORD) return { ok: false, no: 'word', say: 'The secret word is wrong.' }; if (!Object.prototype.hasOwnProperty.call(DO, j.do)) return { ok: false, no: 'do', say: 'The helper does not know this.' };
     const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return { ok: false, no: 'busy', say: 'The helper is busy. Try it again in a moment.' }; try { open(); return DO[j.do](j); } finally { lock.releaseLock(); }
   }
-  return { start(site, word, c) { SITE = site; WORD = word; clock = c; return this; }, tick, post, VERSION, STALE, terminal, candles, inside: { round, state, get, put, open, parts, nextAt, shift } };
+  return { start(site, word, c) { SITE = site; WORD = word; clock = c; return this; }, tick, post, VERSION, STALE, terminal, candles, inside: { round, state, get, put, open, parts, nextAt, shift, signals } };
 })();

@@ -34,19 +34,19 @@ window.Playbook = (function () {
   let host = null; const q = (s) => $(s, host), open = () => host && !host.hidden, money = () => (my.money >= 10 ? my.money : Math.max(10, Math.round(A.account.balance)));
   function build(h) {
     const seg = (id, list, cur) => `<div class="seg" id="${id}" role="group">${list.map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${n}</button>`).join('')}</div>`, pick = (name, s) => `<fieldset class="pick"><legend>${name}</legend>${s}</fieldset>`, M = MP().parts;
-    h.innerHTML = `<header class="page-head"><h1>Daily Playbook</h1><p>Read the big line and do only that. Three plans stand behind it: one for the day, one for the night, and the one setup of the lessons that held in our tests. They are no advice for your money.</p></header>
+    h.innerHTML = `<header class="page-head"><h1>Daily Playbook</h1><p>Read the big line and do only that. Two simple plans stand behind it: one for the day, one for the night. They are tested, they are not ICT rules, and they are not advice for your money.</p></header>
       <div class="cards">${M.today}${M.demo(pick('Show', seg('pbView', [['year', 'As if followed so far'], ['demo', 'Since I started']], my.view)))}
       <section class="card" aria-labelledby="pb-d"><div class="today"><div><h2 id="pb-d">Day plan</h2><p class="lead"><b id="pbWord">One moment.</b> <span id="pbNow">Loading daily candles.</span></p></div><div class="setrow">${pick('Broker holding fee', seg('pbFee', [[0, '0%'], [0.03, '3% a year'], [0.06, '6% a year']], my.fee))}<label class="switch-row"><span>Learned size</span><input type="checkbox" role="switch" id="pbSize"${NS() && NS().useSize ? ' checked' : ''}${NS() ? '' : ' disabled'} /><i class="switch" aria-hidden="true"></i></label><p class="dim" id="pbSizeSay"></p></div></div>
         <div class="plan3" id="pbPlan"></div></section>
-      ${M.night}${window.ICTCard.CARD}${M.expect}
-      <section class="card" aria-labelledby="pb-r"><h2 id="pb-r">The rules of the day plan</h2><ul class="rules"><li><b>Trend</b><p>One third of a market’s share for every average price closes above: 50, 100 and 200 days.</p></li><li><b>Dip</b><p>Nasdaq and S&amp;P only. After a sharp two-day fall in a long up-trend, hold the full share until price closes above its 5 day average. The worst dip in the test lost 10.1%, and tight stops made it worse.</p></li><li><b>Size</b><p>Three equal shares, nothing borrowed. On a day with a change, set all three back to their part. The learned size makes a share smaller in wild weeks and never bigger.</p></li><li><b>Time</b><p>Decide when the day has closed, trade at the next open. In between there is nothing to do.</p></li></ul><h2 class="h2-next">The rules of the night plan</h2>${M.rules}<h2 class="h2-next">The rules of the ICT plan</h2>${window.ICTCard.RULES}</section>
+      ${M.night}${M.expect}
+      <section class="card" aria-labelledby="pb-r"><h2 id="pb-r">The rules of the day plan</h2><ul class="rules"><li><b>Trend</b><p>One third of a market’s share for every average price closes above: 50, 100 and 200 days.</p></li><li><b>Dip</b><p>Nasdaq and S&amp;P only. After a sharp two-day fall in a long up-trend, hold the full share until price closes above its 5 day average. The worst dip in the test lost 10.1%, and tight stops made it worse.</p></li><li><b>Size</b><p>Three equal shares, nothing borrowed. On a day with a change, set all three back to their part. The learned size makes a share smaller in wild weeks and never bigger.</p></li><li><b>Time</b><p>Decide when the day has closed, trade at the next open. In between there is nothing to do.</p></li></ul><h2 class="h2-next">The rules of the night plan</h2>${M.rules}</section>
       <section class="card c7" aria-labelledby="pb-log"><h2 id="pb-log">The last steps</h2><h3 class="h3-log">Day plan</h3><div id="pbLog"><p class="empty">Waits for the daily candles.</p></div><h3 class="h3-log">Night plan</h3><div id="pbNights"><p class="empty">Waits for the daily candles.</p></div></section>
       <section class="card c5" aria-labelledby="pb-t"><h2 id="pb-t">The day plan in the test</h2><p class="lead" id="pbTestFee"></p><div class="figs gap-chart" id="pbTest"></div><p class="say" id="pbTestSay"></p><p class="act"><a class="btn" href="#record">Open the Track Record</a></p></section></div>`;
     h.addEventListener('click', (e) => {
       const b = e.target.closest('button'), g = b && b.closest('.seg'); if (!g) return; if (g.id === 'pbView') my.view = b.dataset.v; else if (g.id === 'pbFee') my.fee = +b.dataset.v; else return; keep(); marks(); paint();
     });
     h.addEventListener('change', (e) => { if (e.target.id === 'pbMoney') { const v = +e.target.value; my.money = v >= 10 ? Math.min(1e8, v) : 0; keep(); e.target.value = MP().money(); paint(); } else if (e.target.id === 'pbSize') NS().useSize = e.target.checked; });
-    MP().mount(h); window.ICTCard.mount(h);
+    MP().mount(h);
   }
   const marks = () => $$('.seg', host).forEach((s) => $$('button', s).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === String(s.id === 'pbView' ? my.view : my.fee))));
 
@@ -89,7 +89,7 @@ window.Playbook = (function () {
     put(q('#pbTest'), fig('Growth a year', pc(a.growth), `Just holding ${pc(h.growth)}`) + fig('Worst drop', `−${p0(a.worst)}`, `Just holding −${p0(h.worst)}`) + fig('$5,000 became', cash(a.end), `Just holding ${cash(h.end)}`) + fig('Longest wait', `${Math.round(a.under)} mo`, `For a new high. Just holding ${Math.round(h.under)} mo`));
     put(q('#pbTestFee'), `2001 to 2026, ${feeText()}.`); put(q('#pbTestSay'), 'It made less than just holding, with drops about a third as deep. That is the trade: calmer, not richer. Past results are not a promise.');
   }
-  function paint() { today(); log(); proof(); MP().paint(); window.ICTCard.paint(); }
+  function paint() { today(); log(); proof(); MP().paint(); }
   function page(h) { if (!host) { host = h; build(h); } marks(); paint(); }
 
   setTimeout(() => { if (all().some(Boolean)) return; if (open()) today(); }, 9200);

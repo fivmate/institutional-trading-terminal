@@ -85,7 +85,7 @@ html.reading { overflow: hidden; scrollbar-gutter: stable; }
 .bk-tools [aria-pressed="true"]::before { content: ""; width: 9px; height: 17px; background: var(--ribbon); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); } .bk-tools .n { display: none; } .bk-tools .ico { width: 18px; height: 18px; rotate: 90deg; } .bk-tools .next .ico { rotate: -90deg; }
 .bk :focus-visible { outline-color: #14161a; } .bk-tools :focus-visible { outline-color: var(--focus); }
 .bk-book.stay, .bk-book.stay .bk-page.l, .bk-book.stay ~ .bk-tools, .bk-book.stay :is(.bk-back, .bk-edge, .bk-ribbon) { animation: none; } .bk-book.stay .bk-front { display: none; } .bk-book.stay .bk-page > * { animation: bk-in .4s both; }
-.bk.out .bk-room, .bk.out::backdrop { animation: bk-out .26s both; } .bk.out { pointer-events: none; }
+.bk.out .bk-room, .bk.out::backdrop { animation: bk-out .26s both; }
 @keyframes bk-in { from { opacity: 0; } } @keyframes bk-out { to { opacity: 0; } } @keyframes bk-rise { from { transform: translate3d(-25%, 7%, -520px) rotateX(16deg) rotateY(-14deg); } 34% { transform: translate3d(-25%, 0, -60px) rotateX(5deg); } } @keyframes bk-front { 0%, 26% { transform: rotateY(0); } to { transform: rotateY(-180deg); } } @keyframes bk-left { 0%, 26% { transform: rotateY(180deg); } to { transform: rotateY(0); } }
 
 /* the buttons stay in reach while the book is read */

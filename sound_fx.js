@@ -112,7 +112,7 @@ window.SoundFX = (function () {
   let allowed = false; const unlock = () => { allowed = true; wake(); }; for (const k of ['pointerdown', 'keydown']) addEventListener(k, unlock, { once: true, passive: true, capture: true });
 
   function play(name, force) {
-    const theme = themeNow(), f = BOXES[theme][name]; if (!f || (!force && ((SMALL.has(name) && !prefs.small) || (name === 'bell' && !prefs.bell) || (!SMALL.has(name) && window.Alerts && window.Alerts.hush())))) return false; const c = wake(); if (!c) return false;
+    const theme = themeNow(), f = BOXES[theme][name]; if (!f || (!force && ((SMALL.has(name) && !prefs.small) || (name === 'bell' && !prefs.bell)))) return false; const c = wake(); if (!c) return false;
     const t = performance.now(); if (t - (last.get(name) || -1e9) < (SMALL.has(name) ? 70 : 350)) return false; last.set(name, t); /* the same sound twice at once is only louder */
     if (!on || on.theme !== theme) { const old = on; on = desk(c, theme, loud()); if (old) setTimeout(() => old.main.disconnect(), 3000); } on.main.gain.value = loud(); on.t = c.currentTime + 0.012; try { f(on); } catch (_) { return false; } return true;
   }

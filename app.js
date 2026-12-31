@@ -12,7 +12,7 @@
     floor: window.Floor, desk: window.Desk, record: { show() { const h = $('#room-record'); if (!window.TrackRecord.page(h)) window.TrackRecord.redraw(h); } },
     playbook: { show: () => window.Playbook.page($('#room-playbook')) }, library: { show: () => window.Library.page($('#room-library')), open: (a) => window.Library.open(a) }, ledger: { show: () => window.Ledger.page($('#room-ledger')) }, lab: window.PilotPage
   };
-  let room = '', next = '', moving = null;
+  let room = '', next = '';
   /* an address is a room, or a room and a book: #library/573 */
   const wanted = () => { const k = location.hash.slice(1).split('/')[0]; return Object.hasOwn(NAME, k) ? k : 'floor'; }, inside = () => location.hash.split('/')[1] || '';
   function go(k = wanted()) {
@@ -22,11 +22,8 @@
       if (was) { A.emit('leave', was); $(`#room-${was}`).hidden = true; if (ROOMS[was].hide) ROOMS[was].hide(); } room = k; document.body.dataset.room = k; $(`#room-${k}`).hidden = false; if (k === 'floor') $('#hero').append(board); else if (k === 'desk') $('#deskBoard').append(board); $$('#nav a').forEach((a) => (a.hash === '#' + k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
       scrollTo({ top: 0, behavior: 'instant' }); document.body.classList.remove('moved'); try { ROOMS[k].show(); if (ROOMS[k].open) ROOMS[k].open(inside()); } catch (e) { console.error(k, e); } title(); A.emit('room', k);
     };
-    if (first || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || $('#welcome').open) swap(); else { const t = moving = document.startViewTransition(swap), skip = () => { /* a faster click or a resize ended it */ }; t.ready.then(() => A.emit('moving'), skip); t.finished.catch(skip).then(() => { if (moving !== t) return; A.emit('moved'); setTimeout(() => { if (moving === t) moving = null; }, 300); }); t.updateCallbackDone.catch(skip); }
+    if (first || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || $('#welcome').open) swap(); else { const t = document.startViewTransition(swap), skip = () => { /* a faster click or a resize ended it */ }; t.ready.then(() => A.emit('moving'), skip); t.finished.catch(skip); t.updateCallbackDone.catch(skip); }
   }
-  /* while the page changes the browser gives every click to the page as a whole. It is passed on to what lies there */
-  addEventListener('click', (e) => { if (!moving || e.target !== document.documentElement) return; moving.skipTransition(); const x = document.elementFromPoint(e.clientX, e.clientY), el = x && x.closest('a, button, input, select, summary, label'); if (el) el.click(); });
-  addEventListener('wheel', (e) => { const t = e.target; if (t.type === 'number' && t === document.activeElement) t.blur(); }, { passive: true }); /* the wheel scrolls, it never changes a number */
   addEventListener('hashchange', () => { if (Object.hasOwn(NAME, location.hash.slice(1).split('/')[0])) go(); }); addEventListener('scroll', () => document.body.classList.toggle('moved', room === 'floor' && scrollY > 24), { passive: true });
   function title() { document.title = live.price ? `${A.price(live.price)} ${live.m.name} | Institutional Trading Terminal` : `${NAME[room] ? `${NAME[room]} | ` : ''}Institutional Trading Terminal`; }
 
@@ -70,8 +67,8 @@
   }
   /* the small line under each market: how far is it from a setup? */
   function paintSide(id) {
-    const b = cell(id), m = F.market(id); if (!b) return; const s = A.scans.get(id); const q = F.quotes.get(id), old = A.trades(id) && performance.now() > 90e3 && (id === live.id ? live.state === 'down' : !!q && F.now() - (q.at || 0) > 90e3); let text = '', hot = false; if (!A.trades(id)) text = 'Closed'; else if (old) text = 'Old price'; else { const v = id === live.id && live.view ? { side: live.view.ev.side, met: A.met(live.view.ev), on: live.view.signal && live.view.signal.side } : s && !s.shut ? s : null; if (v) { hot = !!v.on; text = v.on ? (v.on === 'BULL' ? 'Buy setup' : 'Sell setup') : `${v.side === 'BULL' ? 'Buy' : 'Sell'} ${v.met}/7`; } }
-    const e = $('.s', b); if (e.textContent !== text) e.textContent = text; b.classList.toggle('hot', hot); b.classList.toggle('old', old);
+    const b = cell(id), m = F.market(id); if (!b) return; const s = A.scans.get(id); let text = '', hot = false; if (!A.trades(id)) text = 'Closed'; else { const v = id === live.id && live.view ? { side: live.view.ev.side, met: A.met(live.view.ev), on: live.view.signal && live.view.signal.side } : s && !s.shut ? s : null; if (v) { hot = !!v.on; text = v.on ? (v.on === 'BULL' ? 'Buy setup' : 'Sell setup') : `${v.side === 'BULL' ? 'Buy' : 'Sell'} ${v.met}/7`; } }
+    const e = $('.s', b); if (e.textContent !== text) e.textContent = text; b.classList.toggle('hot', hot);
   }
   A.on('quote', quote); A.on('scan', paintSide); A.on('minute', () => $$('button', cells).forEach((b) => paintSide(b.dataset.id))); A.on('view', () => paintSide(live.id)); A.on('price', () => { const q = F.quotes.get(live.id); if (q) quote(live.id); title(); });
   A.on('open', () => { if (cell(live.id) && $$('button', cells).length === M.favs.length + (M.isFav(live.id) ? 0 : 1)) { $$('button', cells).forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === live.id)); inView(); } else fill(); title(); });
@@ -91,26 +88,27 @@
   /* ============================================================ the notice under the header */
   function notice() {
     const n = $('#notice'), a = A.account, b = a.broken(), paused = N.pausedFor(); let html = '';
-    if (live.state === 'down' && document.body.dataset.room === 'desk' && window.ICTEngine.marketOpen(F.now(), live.m.kind)) html = `<span>No live price for ${esc(live.m.name)}. The price feed is not answering. Nothing here is fresh, so do not trade from it.</span>`;
-    else if (paused) html = `<span>Orders are paused for ${paused} more minute${paused === 1 ? '' : 's'}.</span><button type="button" class="btn small" data-n="go">Resume</button>`;
+    if (paused) html = `<span>Orders are paused for ${paused} more minute${paused === 1 ? '' : 's'}.</span><button type="button" class="btn small" data-n="go">Resume</button>`;
     else if (b.length) html = `<span>${b.length} old demo trade${b.length > 1 ? 's were' : ' was'} saved with the price of another market. ${b.length > 1 ? 'They make' : 'It makes'} your results wrong.</span><button type="button" class="btn small" data-n="fix">Take ${b.length > 1 ? 'them' : 'it'} out</button>`;
     else if (!A.canSave) html = '<span>This browser does not let the page save. Demo trades and settings will be gone when you close it.</span>';
     else if (!A.lead && navigator.locks && started && performance.now() > 4000) html = '<span>The terminal is open in another tab. That tab looks after your demo trades.</span>';
     if (n._h !== html) { n._h = html; n.innerHTML = html; n.hidden = !html; }
   }
   $('#notice').addEventListener('click', (e) => { const k = e.target.dataset.n; if (k === 'go') { N.pause(0); A.emit('minute', F.now()); } else if (k === 'fix') { const c = A.account.repair(); P.toast(`<b>${c} wrong trade${c > 1 ? 's' : ''} taken out.</b> The balance is corrected.`, 'up'); } notice(); });
-  A.on('minute', notice); A.on('lead', notice); A.on('state', notice); A.on('room', notice); A.on('account', (w) => { if (w !== 'price') notice(); });
+  A.on('minute', notice); A.on('lead', notice); A.on('account', (w) => { if (w !== 'price') notice(); });
 
   /* ============================================================ what deserves a sound or a message */
   const art = (f) => { try { return window.Alerts.inside() ? f(window.AlertWords) : null; } catch (_) { return null; } }; /* the picture of a card, when you want cards */
   const mName = (t) => (F.market(A.account.idOf(t)) || { name: t.symbol }).name, tagFor = (m) => (/^(XAU|PAXG)/.test(m.code || m.id) ? 'GOLD' : m.group === 'crypto' ? 'CRYPTO' : 'MACRO');
-  A.on('signal', (x) => {
-    if (x.type !== 'armed') return; const g = x.signal, buy = g.side === 'BULL', text = `${live.m.name} ${live.tf}: study ${buy ? 'buy' : 'sell'} signal at ${A.price(g.entry)}`; if (F.now() - g.time > 3 * live.ms) return;
-    if (N.post({ tag: tagFor(live.m), source: 'Terminal', text: `${text}. Stop ${A.price(g.sl)}, target ${A.price(g.tp1)}.`, key: `sig_${live.id}_${g.id}` })) P.badge(); S.play(buy ? 'signalUp' : 'signalDown'); P.toast(`<b>${esc(text)}</b><br>Score ${g.score} of 100. A setup to study, not advice.`, buy ? 'up' : 'down', 9000, art((W) => W.signal(g, live)));
+  /* x.at: the chart of the watch that found it. Without it, it is the open chart. The same moment on two charts is told once */
+  const heardOf = new Set(); A.on('signal', (x) => {
+    if (x.type !== 'armed') return; const g = x.signal, l = x.at || live, buy = g.side === 'BULL', p = (v) => A.price(v, l.m), text = `${l.m.name} ${l.tf}: study ${buy ? 'buy' : 'sell'} signal at ${p(g.entry)}`; if (F.now() - g.time > 3 * l.ms || heardOf.has(g.id)) return; heardOf.add(g.id);
+    if (N.post({ tag: tagFor(l.m), source: 'Terminal', text: `${text}. Stop ${p(g.sl)}, target ${p(g.tp1)}.`, key: `sig_${l.id}_${g.id}` })) P.badge(); S.play(buy ? 'signalUp' : 'signalDown');
+    P.toast(`<b>${esc(text)}</b><br>Score ${g.score} of 100. ${window.AlertWords.fees(g)} A setup to study, not advice.${x.at || room !== 'desk' ? `<br><a href="#desk" data-see="${esc(`${l.id}|${l.tf}|${g.barTime}`)}">Open the chart</a>` : ''}`, buy ? 'up' : 'down', x.at ? 14000 : 9000, art((W) => W.signal(g, l)));
   });
   const SAY = { open: ['opened', ''], filled: ['order filled', ''], tp1: ['first target reached', 'up'], tp2: ['second target reached', 'up'], stop: ['stopped', 'down'], cancel: ['order taken out', ''], close: ['closed', ''], clock: ['closed at its hour', ''], waiting: ['order is waiting', ''] };
   A.on('trade', ({ type, trade: t, late }) => {
-    const s = SAY[type]; if (!s || (type === 'open' && t.signalId && window.ICTPlan && window.ICTPlan.telling === t.signalId) || ((type === 'tp1' || type === 'stop') && t.mode === 'ICT' && window.MyPlan.byHand(t.signalId)) || (late && type === 'tp1')) return; /* the step of the plan says it in this second */ const win = (t.pnl || 0) >= 0, done = type === 'stop' || type === 'close' || type === 'tp2' || type === 'clock', kind = done ? (win ? 'up' : 'down') : s[1], buy = t.side === 'BULL';
+    const s = SAY[type]; if (!s) return; const win = (t.pnl || 0) >= 0, done = type === 'stop' || type === 'close' || type === 'tp2' || type === 'clock', kind = done ? (win ? 'up' : 'down') : s[1], buy = t.side === 'BULL';
     if (!late) S.play({ open: 'placed', filled: 'placed', waiting: 'waiting', tp1: 'target', tp2: 'targets', stop: win ? 'closed' : 'stop', close: 'closed', clock: 'closed', cancel: 'cancel' }[type]);
     P.toast(`<b>${esc(mName(t))} demo ${buy ? 'buy' : 'sell'}: ${type === 'stop' && win ? (t.own ? 'half at the target, the rest at the stop' : 'closed at the moved stop') : type === 'tp1' && t.own ? 'half is out at the target' : s[0]}</b>${done ? `<br>${A.usd(t.pnl || 0, true)} (${A.rText(A.account.rOf(t))})${late ? ', while this page was closed' : ''}<br><a href="#ledger" role="button" data-story="demo:${t.id}">See the whole story</a>${window.DemoAccount.mine(t) ? `<br><a href="#ledger" data-journal="${t.id}">Read its journal page</a>` : ''}` : type === 'cancel' && t.note ? `<br>${esc(t.note)}` : type === 'waiting' ? `<br>${buy ? 'Buy' : 'Sell'} at ${A.price(t.entry, F.market(A.account.idOf(t)))}. It waits until ${A.full(t.expires)}.` : type === 'open' || type === 'filled' ? `<br><a href="#ledger" role="button" data-story="demo:${t.id}">Why this trade?</a>` : ''}`, kind, done || type === 'filled' ? 9000 : undefined, ['open', 'filled', 'tp1', 'tp2', 'stop', 'close', 'clock'].includes(type) ? art((W) => W.picture(type, t, window.DemoAccount.mine(t))) : null);
     if (done && N.post({ tag: tagFor(F.market(A.account.idOf(t)) || live.m), source: 'Terminal', text: `${mName(t)} demo ${buy ? 'buy' : 'sell'} finished ${A.rText(A.account.rOf(t))}`, key: `tr_${t.id}` })) P.badge();
@@ -157,7 +155,7 @@
   /* ============================================================ start */
   let started = false;
   addEventListener('error', (e) => { if (e.filename && /127|localhost|^file|ICT/.test(e.filename)) console.error('page:', e.message); });
-  fill(); window.Floor.mount(); window.Desk.mount(); go(); A.start().then(() => { started = true; P.badge(); notice(); setTimeout(notice, 4200); window.Pilot.start(); window.Senses.start(); }); window.SafeCopy.start().then((back) => { if (!back) window.Welcome.first(); });
+  fill(); window.Floor.mount(); window.Desk.mount(); go(); A.start().then(() => { started = true; P.badge(); notice(); setTimeout(notice, 4200); window.Pilot.start(); window.Senses.start(); }); window.Welcome.first();
   /* the page never waits for the letters from Google. They come when they come, then the drawn parts are drawn again */
   const inked = () => { if (window.Desk.chart) window.Desk.chart.draw(); window.Floor.inked(); window.Library.inked(); };
   if (document.fonts) { document.fonts.ready.then(inked); document.fonts.addEventListener('loadingdone', inked); }

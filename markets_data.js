@@ -74,7 +74,7 @@ AUDTRY|AUD/TRY|Australian dollar, Turkish lira|fx|fx|3|3161||
 AUDZAR|AUD/ZAR|Australian dollar, South African rand|fx|fx|5|288||
 BIDU|Baidu|BIDU, share|share|stock|2|14327||bidu
 BAC|Bank of America|BAC, share|share|stock|2|5358||bac
-BBXUSDT|BBX token|BBX, a token that follows the share, day and night|share|crypto|3|1000||bbx
+BBXUSDT|BBX token|BBX, a token that follows the share, day and night|share|crypto|2|1000||bbx
 BILI|Bilibili|BILI, share|share|stock|2|3525||bili
 BIIB|Biogen|BIIB, share|share|stock|2|810||biib
 BTCAUD|Bitcoin / AUD|Bitcoin in Australian dollars|crypto|crypto|2|1000||
@@ -97,7 +97,7 @@ CADTRY|CAD/TRY|Canadian dollar, Turkish lira|fx|fx|3|3139||
 CCJUSDT|Cameco token|CCJ, a token that follows the share, day and night|share|crypto|2|1388||ccj
 CVNAUSDT|Carvana token|CVNA, a token that follows the share, day and night|share|crypto|2|1000||cvna
 CATUSDT|Caterpillar token|CAT, a token that follows the share, day and night|share|crypto|2|1000||cat
-CXMTUSDT|ChangXin Memory Technologies token|CXMT, a token that follows the share, day and night|share|crypto|3|1000||cxmt
+CXMTUSDT|ChangXin Memory Technologies token|CXMT, a token that follows the share, day and night|share|crypto|2|1000||cxmt
 CHTR|Charter|CHTR, share|share|stock|2|1237||chtr
 CHFDKK|CHF/DKK|Swiss franc, Danish krone|fx|fx|5|918||
 CHFHUF|CHF/HUF|Swiss franc, Hungarian forint|fx|fx|3|800||
@@ -117,7 +117,7 @@ CME|CME Group|CME, share|share|stock|2|659||cme
 KO|Coca-Cola|KO, share|share|stock|2|866||ko
 CMCSA|Comcast|CMCSA, share|share|stock|2|1765||cmcsa
 CEGUSDT|Constellation Energy token|CEG, a token that follows the share, day and night|share|crypto|2|1000||ceg
-CRMLUSDT|Critical Metals token|CRML, a token that follows the share, day and night|share|crypto|3|1482||crml
+CRMLUSDT|Critical Metals token|CRML, a token that follows the share, day and night|share|crypto|2|1482||crml
 CSX|CSX|CSX, share|share|stock|2|1196||csx
 CVS|CVS Health|CVS, share|share|stock|2|872||cvs
 CZKPLN|CZK/PLN|Czech koruna, Polish zloty|fx|fx|5|6971||
@@ -188,14 +188,14 @@ INTU|Intuit|INTU, share|share|stock|2|1002||intu
 ISRG|Intuitive Surgical|ISRG, share|share|stock|2|1041||isrg
 IONQUSDT|IonQ token|IONQ, a token that follows the share, day and night|share|crypto|2|1000||ionq
 IQ|iQIYI|IQ, share|share|stock|4|300||iq
-EIDOUSDT|iShares Indonesia ETF token|EIDO, a token that follows the share, day and night|share|crypto|3|1255||eido
+EIDOUSDT|iShares Indonesia ETF token|EIDO, a token that follows the share, day and night|share|crypto|2|1255||eido
 JD|JD.com|JD, share|share|stock|2|6087||jd
 JNJ|Johnson & Johnson|JNJ, share|share|stock|2|588||jnj
 BEKE|KE Holdings|BEKE, share|share|stock|2|7629||beke
 HK1888USDT|Kingboard Laminates (1888.HK) token|HK1888, a token that follows the share, day and night|share|crypto|2|1654||hk1888
 KLACUSDT|KLA token|KLAC, a token that follows the share, day and night|share|crypto|2|1000||klac
 KODEX200USDT|KODEX 200 ETF token|KODEX200, a token that follows the share, day and night|share|crypto|2|1344||kodex200
-KUAISHOUUSDT|Kuaishou Technology token|KUAISHOU, a token that follows the share, day and night|share|crypto|3|1000||kuaishou
+KUAISHOUUSDT|Kuaishou Technology token|KUAISHOU, a token that follows the share, day and night|share|crypto|2|1000||kuaishou
 LRCXUSDT|Lam Research token|LRCX, a token that follows the share, day and night|share|crypto|2|1000||lrcx
 XPBUSD|Lead|In US dollars|metal|metal|2|1719||
 HK0992USDT|Lenovo Group (0992.HK) token|HK0992, a token that follows the share, day and night|share|crypto|2|1266||hk0992
@@ -203,16 +203,16 @@ LGELECTRONICSUSDT|LG Electronics token|LGELECTRONICS, a token that follows the s
 LI|Li Auto|LI, share|share|stock|2|24629||li
 LIN|Linde|LIN, share|share|stock|2|621||lin
 LMT|Lockheed Martin|LMT, share|share|stock|2|808||lmt
-MARAUSDT|MARA token|MARA, a token that follows the share, day and night|share|crypto|3|1012||mara
+MARAUSDT|MARA token|MARA, a token that follows the share, day and night|share|crypto|2|1012||mara
 MA|Mastercard|MA, share|share|stock|2|663||ma
 MCD|McDonald’s|MCD, share|share|stock|2|448||mcd
 MDTUSDT|Medtronic token|MDT, a token that follows the share, day and night|share|crypto|2|1343||mdt
-MEITUANUSDT|Meituan token|MEITUAN, a token that follows the share, day and night|share|crypto|3|1000||meituan
+MEITUANUSDT|Meituan token|MEITUAN, a token that follows the share, day and night|share|crypto|2|1000||meituan
 MRK|Merck|MRK, share|share|stock|2|844||mrk
 MDLZ|Mondelez|MDLZ, share|share|stock|2|1102||mdlz
 MS|Morgan Stanley|MS, share|share|stock|2|684||ms
 MPUSDT|MP Materials token|MP, a token that follows the share, day and night|share|crypto|2|1000||mp
-MSTUUSDT|MSTU token|MSTU, a token that follows the share, day and night|share|crypto|3|1000||mstu
+MSTUUSDT|MSTU token|MSTU, a token that follows the share, day and night|share|crypto|2|1000||mstu
 MXNJPY|MXN/JPY|Mexican peso, Japanese yen|fx|fx|5|541||
 NAVERUSDT|Naver token|NAVER, a token that follows the share, day and night|share|crypto|2|1000||naver
 NTES|NetEase|NTES, share|share|stock|2|1286||ntes
@@ -224,7 +224,7 @@ NOKDKK|NOK/DKK|Norwegian krone, Danish krone|fx|fx|5|2466||
 NOKJPY|NOK/JPY|Norwegian krone, Japanese yen|fx|fx|5|1695||
 NOKSEK|NOK/SEK|Norwegian krone, Swedish krona|fx|fx|5|2616||
 NVOUSDT|Novo Nordisk token|NVO, a token that follows the share, day and night|share|crypto|2|1490||nvo
-SMRUSDT|NuScale Power token|SMR, a token that follows the share, day and night|share|crypto|3|1980||smr
+SMRUSDT|NuScale Power token|SMR, a token that follows the share, day and night|share|crypto|2|1980||smr
 NZDCAD|NZD/CAD|New Zealand dollar, Canadian dollar|fx|fx|5|194||
 NZDCHF|NZD/CHF|New Zealand dollar, Swiss franc|fx|fx|5|247||
 NZDCZK|NZD/CZK|New Zealand dollar, Czech koruna|fx|fx|5|1124||
@@ -240,7 +240,7 @@ NZDTRY|NZD/TRY|New Zealand dollar, Turkish lira|fx|fx|3|3262||
 NZDZAR|NZD/ZAR|New Zealand dollar, South African rand|fx|fx|5|544||
 OXYUSDT|Occidental Petroleum token|OXY, a token that follows the share, day and night|share|crypto|2|1000||oxy
 OKLOUSDT|Oklo token|OKLO, a token that follows the share, day and night|share|crypto|2|1091||oklo
-ONDSUSDT|Ondas token|ONDS, a token that follows the share, day and night|share|crypto|3|1830||onds
+ONDSUSDT|Ondas token|ONDS, a token that follows the share, day and night|share|crypto|2|1830||onds
 ORCL|Oracle|ORCL, share|share|stock|2|4399||orcl
 PANWUSDT|Palo Alto Networks token|PANW, a token that follows the share, day and night|share|crypto|2|1000||panw
 PYPL|PayPal|PYPL, share|share|stock|2|5793||pypl
@@ -256,12 +256,12 @@ PLNSEK|PLN/SEK|Polish zloty, Swedish krona|fx|fx|5|7009||
 PG|Procter & Gamble|PG, share|share|stock|2|530||pg
 BITOUSDT|ProShares Bitcoin Strategy ETF token|BITO, a token that follows the share, day and night|share|crypto|2|1000||bito
 QNTXUSDT|QNTX token|QNTX, a token that follows the share, day and night|share|crypto|2|1000||qntx
-RDWUSDT|Redwire token|RDW, a token that follows the share, day and night|share|crypto|3|3815||rdw
+RDWUSDT|Redwire token|RDW, a token that follows the share, day and night|share|crypto|2|3815||rdw
 REGN|Regeneron|REGN, share|share|stock|2|658||regn
 RIVNUSDT|Rivian Automotive token|RIVN, a token that follows the share, day and night|share|crypto|2|1673||rivn
 RLX|RLX Technology|RLX, share|share|stock|2|21362||rlx
 LYTEUSDT|Roundhill Photonics & Optics ETF token|LYTE, a token that follows the share, day and night|share|crypto|2|1483||lyte
-RUMUSDT|Rumble token|RUM, a token that follows the share, day and night|share|crypto|3|1818||rum
+RUMUSDT|Rumble token|RUM, a token that follows the share, day and night|share|crypto|2|1818||rum
 SAMSUNGEMUSDT|Samsung Electro-Mechanics token|SAMSUNGEM, a token that follows the share, day and night|share|crypto|2|1000||samsungem
 SAMSUNGUSDT|Samsung Electronics token|SAMSUNG, a token that follows the share, day and night|share|crypto|2|1000||samsung
 STXXUSDT|Seagate token|STXX, a token that follows the share, day and night|share|crypto|2|1000||stxx
@@ -301,7 +301,7 @@ TRYZAR|TRY/ZAR|Turkish lira, South African rand|fx|fx|5|4517||
 TSM|TSMC|TSM, share|share|stock|2|2313||tsm
 TWSTUSDT|Twist Bioscience token|TWST, a token that follows the share, day and night|share|crypto|2|1281||twst
 UBERUSDT|Uber Technologies token|UBER, a token that follows the share, day and night|share|crypto|2|1000||uber
-PATHUSDT|UiPath token|PATH, a token that follows the share, day and night|share|crypto|3|1260||path
+PATHUSDT|UiPath token|PATH, a token that follows the share, day and night|share|crypto|2|1260||path
 UNH|UnitedHealth|UNH, share|share|stock|2|528||unh
 UNITREEUSDT|Unitree Robotics token|UNITREE, a token that follows the share, day and night|share|crypto|2|1000||unitree
 UPS|UPS|UPS, share|share|stock|2|616||ups

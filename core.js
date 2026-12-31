@@ -207,7 +207,7 @@ window.App = (function () {
     if (!live.eng) return; if (live.busy) { live.again = true; return; } live.busy = true; const key = live.key; let tries = 0;
     try {
       for (;;) {
-        live.again = false; const p = await F.pack(live.id, live.tf, { head: 9000 }); if (key !== live.key) return;
+        live.again = false; const p = await F.pack(live.id, live.tf, { head: 9000, age: tries ? 1000 : 0 }); if (key !== live.key) return;
         const shut = F.closed(p.bars, live.ms, p.asOf), news = shut.filter((b) => b.time > live.done);
         if (news.length && shut[0].time > live.done) { live.busy = false; openMarket(); return; } /* away for too long: start again */
         live.eng.refresh({ feed: p.feed, htf: p.htf, daily: p.daily, corr: p.corr, first: p.first, events: events() }); live.ctxAt = p.asOf; live.m15 = fresh(p.m15); if (p.asOf - live.at < 30e3) grow(live.m15, 9e5, live.price, p.asOf);
@@ -219,43 +219,46 @@ window.App = (function () {
     } catch (_) { /* the minute timer tries again */ } finally { if (key === live.key) { live.busy = false; if (live.second) home(key); } }
   }
 
-  /* ---- signal history: what was shown stays as it was. Signals that were only worked out later follow the candles of the main source */
-  const SIG = 'ict_v5_signals';
-  function history(loading) {
-    const k = `${live.id}|${live.tf}`, G = live.eng.signals, bars = live.eng.bars, by = new Map(G.map((g) => [g.id, g])), kept = live.saved || read(SIG, {})[k], old = kept && Array.isArray(kept.list) ? kept : null;
+  /* ---- signal history: what was shown stays as it was. After a reload the page knows fewer candles before a signal, so it can come out a little different: then the shown one is followed on, not the new one.
+     Signals that were only worked out later may be worked out again, but only with at least as many candles before them (back) */
+  const SIG = 'ict_v10_signals';
+  function history(loading, o = live) {
+    const k = `${o.id}|${o.tf}`, G = o.eng.signals, bars = o.eng.bars, by = new Map(G.map((g) => [g.id, g])), kept = o.saved || read(SIG, {})[k], old = kept && Array.isArray(kept.list) ? kept : null;
     /* the second source only helps to look. Its candles make no history, and a signal that is still open, or that would need candles it does not have (the index nights), is left out */
-    if (live.second) {
-      const cuts = bars.filter((b, i) => i && b.time - bars[i - 1].time > 100 * MIN + live.ms).map((b) => b.time), G2 = G.filter((g) => g.st !== 'ARMED' && g.st !== 'FILLED' && !cuts.some((t) => t > g.time && t <= (g.endedAt || F.now()))), ids = new Set(G2.map((g) => g.id));
-      live.list = (old ? old.list.filter((g) => !ids.has(g.id)) : []).concat(G2.map((g) => ({ ...copy(g), seen: 'replay' }))).sort((a, b) => a.time - b.time).slice(-60); return;
+    if (o.second) {
+      const cuts = bars.filter((b, i) => i && b.time - bars[i - 1].time > 100 * MIN + o.ms).map((b) => b.time), G2 = G.filter((g) => g.st !== 'ARMED' && g.st !== 'FILLED' && !cuts.some((t) => t > g.time && t <= (g.endedAt || F.now())));
+      const shown = old ? old.list : [], had = new Set(shown.map((g) => g.id)); o.list = shown.concat(G2.filter((g) => !had.has(g.id)).map((g) => ({ ...copy(g), seen: 'replay' }))).sort((a, b) => a.time - b.time).slice(-60); return;
     }
     const s = old || { v: 3, since: F.now(), until: 0, list: [] }, was = s.v || 1, mend = was < 3; if (mend) { s.v = 3; s.list = s.list.filter((g) => g.seen === 'live' || by.has(g.id)); } /* once: lists from before this rule are worked out again */
+    const back = (g) => { const i = bars.findIndex((b) => b.time >= g.time); return i < 0 ? bars.length : i; }, near = (a, b) => Math.abs(a.entry - b.entry) + Math.abs(a.sl - b.sl) + Math.abs(a.tp1 - b.tp1) <= Math.abs(b.entry - b.sl) * 0.002;
     s.list.forEach((g, i) => {
-      const same = by.get(g.id); if (same && (was < 2 || g.seen === 'replay')) { s.list[i] = { ...copy(same), seen: g.seen }; return; } if (g.st !== 'ARMED' && g.st !== 'FILLED') return; if (same) { s.list[i] = { ...copy(same), seen: g.seen }; return; }
-      for (const b of bars) { const end = b.time + live.ms; if (end <= s.until) continue; E.track(g, b, end, rules, live.m.cost); if (g.st !== 'ARMED' && g.st !== 'FILLED') break; }
+      const same = by.get(g.id); if (same && (was < 2 || (g.seen === 'replay' && back(same) >= (g.back || 0)))) { s.list[i] = { ...copy(same), seen: g.seen, back: back(same) }; return; } if (g.st !== 'ARMED' && g.st !== 'FILLED') return; if (same && near(same, g)) { s.list[i] = { ...copy(same), seen: g.seen, back: g.back }; return; }
+      for (const b of bars) { const end = b.time + o.ms; if (end <= s.until) continue; E.track(g, b, end, rules, o.m.cost); if (g.st !== 'ARMED' && g.st !== 'FILLED') break; }
     });
-    for (const g of G) if ((mend || g.time > s.until) && !s.list.some((x) => x.id === g.id)) s.list.push({ ...copy(g), seen: loading || g.time <= s.until ? 'replay' : 'live' });
-    if (mend) s.list.sort((a, b) => a.time - b.time); s.until = bars[bars.length - 1].time + live.ms; s.list = s.list.slice(-60); live.saved = s; live.list = s.list;
+    for (const g of G) if ((mend || g.time > s.until) && !s.list.some((x) => x.id === g.id)) s.list.push({ ...copy(g), seen: loading || g.time <= s.until ? 'replay' : 'live', back: back(g) });
+    if (mend) s.list.sort((a, b) => a.time - b.time); s.until = bars[bars.length - 1].time + o.ms; s.list = s.list.slice(-60); o.saved = s; o.list = s.list;
     const all = read(SIG, {}); all[k] = { ...s, list: s.list.map((g) => { const { trade, rules, ...rest } = g; return g.st === 'FILLED' ? g : g.st === 'ARMED' ? { ...rest, rules } : rest; }) };
-    write(SIG, Object.fromEntries(Object.entries(all).sort((a, b) => b[1].until - a[1].until).slice(0, 24)));
+    write(SIG, Object.fromEntries(Object.entries(all).sort((a, b) => b[1].until - a[1].until).slice(0, 60).map(([key, x], _, l) => [key, { ...x, list: x.list.slice(-Math.min(60, Math.floor(1500 / l.length))) }])));
   }
 
   /* ============================================================ may an order go out right now? */
-  function guard() {
-    const t = F.now(), p = N.pausedFor(t); if (!live.eng) return 'Candles are still loading'; if (!E.marketOpen(t, live.m.kind)) return `${live.m.name} is closed now`;
-    if (live.state === 'down') return 'The price feed is down. No orders without a live price.'; if (live.state === 'still') return 'This market is not traded at the moment. Its last candle is old.'; if (!live.price || t - live.at > 30e3) return 'The live price is older than 30 seconds. Wait a moment.';
-    if (t - live.ctxAt > 30 * MIN) return 'The higher timeframe data is old. Wait for the feed.'; if (p) return `You pressed pause. ${p} min left.`; return null;
+  function guard(o = live) {
+    const t = F.now(), p = N.pausedFor(t); if (!o.eng) return 'Candles are still loading'; if (!E.marketOpen(t, o.m.kind)) return `${o.m.name} is closed now`;
+    if (o.state === 'down') return 'The price feed is down. No orders without a live price.'; if (o.state === 'still') return 'This market is not traded at the moment. Its last candle is old.'; if (!o.price || t - o.at > 30e3) return 'The live price is older than 30 seconds. Wait a moment.';
+    if (t - o.ctxAt > 30 * MIN) return 'The higher timeframe data is old. Wait for the feed.'; if (p) return `You pressed pause. ${p} min left.`; return null;
   }
-  /* demo orders from the study signals of the open chart, only when that switch is on. What the Night Shift learned may hold one back, never make one bigger. */
-  const strange = () => (!live.m.tested ? `Only follows signals on its eight standard markets, and ${live.m.name} is not one of them` : !TFS.includes(live.tf) ? 'Only follows the 1m, 5m, 15m, 1h and 4h charts' : null);
+  /* demo orders from the study signals, of the open chart and of every chart the watch reads (study_watch.js), only when that switch is on. What the Night Shift learned may hold one back, never make one bigger. */
+  const strange = (o = live) => (!o.m.tested ? `Only follows signals on its eight standard markets, and ${o.m.name} is not one of them` : !TFS.includes(o.tf) ? 'Only follows the 1m, 5m, 15m, 1h and 4h charts' : null);
   /* how much the bot may do. watch: only ideas. practice: also practice trades beside the account. trade: also demo orders. What it trades is decided in pilot.js */
   const BOT = 'ict_v6_bot', bot = { get level() { return account.rules.autopilot ? 'trade' : read(BOT, {}).level === 'watch' ? 'watch' : 'practice'; }, choose(k) { write(BOT, { ...read(BOT, {}), level: k === 'watch' ? 'watch' : 'practice' }); account.setRules({ autopilot: k === 'trade' }); emit('pilot-switch'); emit('bot', k); pilot(); },
     /* the markets it may study and trade: null means all of them. since: when that was changed */
     get markets() { const l = read(BOT, {}).markets; return Array.isArray(l) && l.length ? l : null; }, get since() { return read(BOT, {}).since || 0; }, trades(l) { write(BOT, { ...read(BOT, {}), markets: l && l.length ? l : undefined, since: Date.now() }); emit('bot', bot.level); emit('bot-markets'); } };
   const resting = () => { const s = account.rules.xmasRest && E.season(F.now()); return s && s.id === 'xmas' ? 'It rests in Christmas week, like the lessons' : null; };
   const alone = new Set(); /* signals that were left alone are named once, also after another timeframe was open */
-  function pilot() {
-    const g = live.view && live.view.signal; if (!lead || !g || g.st !== 'ARMED' || !account.rules.autopilot) return; if (!account.rules.signals) { const k = `${live.id}|${live.tf}|${g.id}`; if (!alone.has(k)) { alone.add(k); emit('pilot', `Left the ${live.m.name} ${live.tf} study signal alone, because following them is switched off`, g); } return; } const stop = strange() || guard() || resting() || (live.second || live.aid ? 'The main price source is slow. It waits for its candles' : null) || (window.Blueprint ? window.Blueprint.veto(live.m, F.now()) : null) || (window.NightShift ? window.NightShift.veto(g) : null), r = stop ? { skip: stop } : account.autopilot(g, { market: live.m, tf: live.tf, price: live.price, priceAt: live.at, pausedMins: N.pausedFor(), story: () => window.TradeStory.snap({ m: live.m, tf: live.tf, view: live.view, bars: live.bars, side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, plan: true, signal: g }) });
-    const text = r.skip || 'Demo order placed'; if (text !== live.pilot && r.skip !== 'Already placed') { live.pilot = text; emit('pilot', text, g); }
+  const pilot = () => followOf(live);
+  function followOf(o) {
+    const g = o.view && o.view.signal; if (!lead || !g || g.st !== 'ARMED' || !account.rules.autopilot) return; if (!account.rules.signals) { const k = `${o.id}|${o.tf}|${g.id}`; if (!alone.has(k)) { alone.add(k); emit('pilot', `Left the ${o.m.name} ${o.tf} study signal alone, because following them is switched off`, g); } return; } const stop = strange(o) || guard(o) || resting() || (o.second || o.aid ? 'The main price source is slow. It waits for its candles' : null) || (window.Blueprint ? window.Blueprint.veto(o.m, F.now()) : null) || (window.NightShift ? window.NightShift.veto(g, o.m, o.tf) : null) || (o !== live && bot.markets && !bot.markets.includes(o.id) ? `${o.m.name} is not one of its markets` : null), r = stop ? { skip: stop } : account.autopilot(g, { market: o.m, tf: o.tf, price: o.price, priceAt: o.at, pausedMins: N.pausedFor(), story: () => window.TradeStory.snap({ m: o.m, tf: o.tf, view: o.view, bars: o.bars, side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, plan: true, signal: g }) });
+    const text = r.skip || 'Demo order placed'; if (text !== o.pilot && r.skip !== 'Already placed') { o.pilot = text; emit('pilot', o === live ? text : `${o.m.name} ${o.tf}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`, g); }
   }
   /* big news ahead: waiting Autopilot orders are taken out */
   function clearForNews() { if (!lead) return; for (const t of account.list) if (t.status === 'WAITING' && t.mode === 'AUTO') { const n = E.newsGuard(F.now(), N.forMarket(account.idOf(t)), rules); if (n) { const was = t.note; t.note = [t.note, n.text].filter(Boolean).join('. '); if (account.close(t.id).error) t.note = was; } } }
@@ -265,7 +268,7 @@ window.App = (function () {
   async function scan() { if (scanning) return; scanning = true; try { await round(); } finally { scanning = false; } }
   async function round() {
     for (const id of M.favs.slice()) {
-      const m = F.market(id), old = scans.get(m.id); if (old && F.now() - old.at < 14 * MIN) continue; if (!E.marketOpen(F.now(), m.kind)) { scans.set(m.id, { at: F.now(), shut: true }); emit('scan', m.id); continue; } if (document.hidden) return;
+      const m = F.market(id), old = scans.get(m.id); if ((old && F.now() - old.at < 14 * MIN) || (window.StudyWatch && window.StudyWatch.covers(id))) continue; if (!E.marketOpen(F.now(), m.kind)) { scans.set(m.id, { at: F.now(), shut: true }); emit('scan', m.id); continue; } if (document.hidden) return;
       try {
         const p = await F.pack(m.id, '15m', { rank: 2 }), shut = F.closed(p.bars, 9e5, p.asOf), e = E.create({ id: m.id, tfMs: 9e5, kind: m.kind, cost: m.cost, settings: rules, feed: p.feed, htf: p.htf, daily: p.daily, corr: p.corr, first: p.first, events: events(m.id) });
         for (let i = 0; i < shut.length; i++) { e.push(shut[i]); if (i % 120 === 119) await wait(0); }
@@ -296,7 +299,7 @@ window.App = (function () {
   }
 
   return {
-    $, $$, read, write, clamp, wait, copy, esc, ico, ring, swap, on, emit, set, SET0, rules, look, lay, saveLayout, setOption, setRule, TFS, ALL, BAR, tfName, price, pct, tone, usd, rText, time, date, full, city, inNY, nyName, span, account, live, events, context, trades, openMarket, dig, strip, strange, settle, guard, pilot, bot, sweep, lotOf, lotStep, sizeText, scans, scan, met, start,
+    $, $$, read, write, clamp, wait, copy, esc, ico, ring, swap, on, emit, set, SET0, rules, look, lay, saveLayout, setOption, setRule, TFS, ALL, BAR, tfName, price, pct, tone, usd, rText, time, date, full, city, inNY, nyName, span, account, live, events, context, trades, openMarket, dig, strip, strange, settle, guard, pilot, followOf, history, bot, sweep, lotOf, lotStep, sizeText, scans, scan, met, start,
     get lead() { return lead; }, get canSave() { return canSave; }, trust(id) { dirty.delete(id); }
   };
 })();

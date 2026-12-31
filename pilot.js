@@ -47,9 +47,9 @@ window.Pilot = (function () {
   /* a candle that was read on its own day was not finished yet. Did the market not answer since then, the picture of all markets does without it */
   const good = (id, today) => { const r = rows.get(id), u = upto.get(id); return r && u < today ? r.filter((x) => x[0] < u) : r; };
   async function read(id, coin, rank = 3) {
-    const at = dayOf(F.now()), old = rows.get(id), gap = old ? (at - old[old.length - 1][0]) / DAY : 999, limit = old && old.length > 300 && gap >= 0 && gap < 60 ? Math.ceil(gap) + 12 : 500, l = await F.candles(id, '1d', limit < 500 ? { limit, rank } : { rank });
+    const at = dayOf(F.now()), old = rows.get(id), gap = old ? (at - old[old.length - 1][0]) / DAY : 999, limit = old && old.length > 300 && gap >= 0 && gap < 60 ? Math.ceil(gap) + 12 : 500, l = await F.candles(id, '1d', limit < 500 ? { limit, rank, whole: true } : { rank, whole: true });
     const was = new Map((old || []).map((x) => [x[0], x[4]])), u = upto.get(id) || 0, fits = (r) => old && old.length > 300 && r.length > 2 && old[old.length - 1][0] >= r[2][0] && !r.slice(2).some((x) => x[0] < u && was.has(x[0]) && Math.abs(was.get(x[0]) / x[4] - 1) > 0.003); /* a finished day has another price now: the source has repaired or moved its past */
-    let raw = lines(l, coin), tie = fits(raw); if (!tie && limit < 500) { raw = lines(await F.candles(id, '1d', { rank }), coin); tie = fits(raw); } const fresh = tie ? raw.slice(2) : raw; if (!fresh.length) throw new Error('no candles'); rows.set(id, tie ? [...old.filter((r) => r[0] < fresh[0][0]), ...fresh] : fresh); upto.set(id, at); if (F.synced) when.set(id, F.now()); else when.delete(id);
+    let raw = lines(l, coin), tie = fits(raw); if (!tie && limit < 500) { raw = lines(await F.candles(id, '1d', { rank, whole: true }), coin); tie = fits(raw); } const fresh = tie ? raw.slice(2) : raw; if (!fresh.length) throw new Error('no candles'); rows.set(id, tie ? [...old.filter((r) => r[0] < fresh[0][0]), ...fresh] : fresh); upto.set(id, at); if (F.synced) when.set(id, F.now()); else when.delete(id);
   }
 
   /* ============================================================ what it remembers */

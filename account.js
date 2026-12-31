@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
   const E = root.ICTEngine, Desk = E.Desk, MIN = 6e4, DAY = 864e5, START = 5000;
-  const RULES = { risk: 1, maxRisk: 2, dayLoss: 3, losses: 1, openRisk: 3, cooldown: 30, dayTrades: 10, autopilot: false, xmasRest: true, lotPoint: 1, signals: false };
+  const RULES = { risk: 1, maxRisk: 2, dayLoss: 3, twoLosses: true, openRisk: 3, cooldown: 30, dayTrades: 10, autopilot: false, xmasRest: true, lotPoint: 1, signals: false };
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } };
   const drop = (k) => { try { localStorage.removeItem(k); } catch (_) { /* blocked */ } };
@@ -41,7 +41,7 @@
     function load() {
       rev = seen(); const raw = read(K, []); list = (Array.isArray(raw) ? raw : []).filter((t) => t && t.side && t.entry > 0);
       const b = parseFloat(read(B, NaN)); balance = Number.isFinite(b) ? b : START;
-      const old = read('ict_v3_layout', {}); rules = { ...RULES, risk: Math.min(RULES.maxRisk, +old.riskPct || RULES.risk), ...read(KR, {}) }; { const r = read(KR, null); if (r && r.losses == null) rules.losses = r.twoLosses === false ? 0 : 2; delete rules.twoLosses; } /* who had chosen before keeps two losses */ day = read(KD, null); tidy();
+      const old = read('ict_v3_layout', {}); rules = { ...RULES, risk: Math.min(RULES.maxRisk, +old.riskPct || RULES.risk), ...read(KR, {}) }; { const r = read(KR, {}); if (r.losses != null && r.twoLosses == null) rules.twoLosses = r.losses > 0; } /* saved by the newer version under another name */ day = read(KD, null); tidy(); if (apart()) save(true);
       if (memory && memory.scrub) memory.scrub(0.1 * Math.max(balance, START));
     }
     /* trades of older versions get what they need today */
@@ -57,6 +57,13 @@
         if (t.booked == null) t.booked = t.realizedPnl || 0;
         if (active(t) && !t.plain && !(t.tp2 > 0)) t.tp2 = t.tp; /* without a second target everything goes out at the first */
       }
+    }
+    /* for some hours on 31 December 2026 the day trades of another website, Ebb & Flow, stood on this account. They do not belong here, so they are put aside, and the balance is what it would be without them. No other version knows such a trade, so not one may stay */
+    function apart() {
+      const k = 'ict_v8_day_aside', l = list.filter((t) => t.mode === 'DAY'); drop('ict_day_bot'); drop('itt_day_candles'); if (!l.length) return false; const ids = new Set(l.map((t) => t.id)), had = read(k, []);
+      keep(k, [...(Array.isArray(had) ? had : []).filter((t) => t && !ids.has(t.id)), ...l]); balance -= l.reduce((a, t) => a + (t.booked || 0), 0); list = list.filter((t) => !ids.has(t.id));
+      /* did one of them begin before today, its result is part of what the day began with: then the day is counted again */
+      const d = E.ny(now()).day; if (day && l.some((t) => (day.v && day.v[t.id] != null) || !(E.nyDay(t.openedAt) >= d))) { day = null; drop(KD); } return true;
     }
     /* a browser gives a page only a few megabytes. Is it full, lists that can be fetched again and the stories of old trades make room.
        If even that is not enough, neither the trades nor the balance are written, so the two always fit together, and the page says so */
@@ -87,7 +94,7 @@
       let stop = null;
       if (balance <= 0) stop = 'The demo account is empty. Start a fresh one in the Trade Ledger.';
       else if (pnl <= floor) stop = `Daily loss limit reached (${rules.dayLoss}%). Trading opens again tomorrow, New York time.`;
-      else if (rules.losses > 0 && lost >= rules.losses && !bot) stop = `${rules.losses === 1 ? 'One loss' : 'Two losses'} today. You are done until tomorrow, New York time.`;
+      else if (rules.twoLosses && lost >= 2 && !bot) stop = 'Two losses today. You are done until tomorrow, New York time.';
       else if (add && open + add > room * 1.001) stop = `Too much at risk at once. Open risk is ${usd(open)}, the most allowed is ${usd(room)}.`;
       return { stop, pnl, floor, lost, open, room, start: d.start };
     }
@@ -111,10 +118,10 @@
       if (step && step(m) === null) return bad('The exchange rate for this market is still on its way, so the lots are not known. Try again in a moment', true);
       const z = size({ entry, sl: o.sl, cost: m.cost, risk: o.risk, scale: o.scale, market: m }); if (!(z.qty > 0)) return bad(z.least > z.want ? `Too small: with this stop even 0.01 lots risk ${usd(z.least)}, and you allow ${usd(z.want)}` : 'The size is zero');
       if (z.feeShare > 0.5) return bad(`The stop is too close: fees would eat ${z.feeShare > 0.99 ? 'more than the whole' : `${Math.round(z.feeShare * 100)}% of the`} risk`);
-      const lim = limits(z.cash, o.mode === 'PILOT' || o.mode === 'ICT'); if (lim.stop) return bad(lim.stop);
+      const lim = limits(z.cash, o.mode === 'PILOT'); if (lim.stop) return bad(lim.stop);
       const base = {
         id: t0 + Math.floor(Math.random() * 999), mode: o.mode || 'MANUAL', symbol: m.short, rawSymbol: m.id, tf: o.tf, session: o.session || 'Other', grade: o.grade || '', model: o.model || '', note: o.note || '', signalId: o.signalId || null,
-        side: o.side, entry, sl: o.sl, tp: o.tp ?? null, tp2: o.tp2 ?? o.tp ?? null, ...(o.plain ? { plain: true, night: o.night || 0, nights: 0, rule: o.rule || null } : {}), ...(o.own ? { own: o.own } : {}) /* its own rule: the part at the target, and the hour of the end */, qty: z.qty, lots: z.lots, cost: m.cost, initRiskUsd: +z.cash.toFixed(2), followed: o.followed !== false, placedAt: t0, openedAt: t0, closedAt: null, exitPrice: null, booked: 0, v: 5,
+        side: o.side, entry, sl: o.sl, tp: o.tp ?? null, tp2: o.tp2 ?? o.tp ?? null, ...(o.plain ? { plain: true, night: o.night || 0, nights: 0, rule: o.rule || null } : {}), qty: z.qty, lots: z.lots, cost: m.cost, initRiskUsd: +z.cash.toFixed(2), followed: o.followed !== false, placedAt: t0, openedAt: t0, closedAt: null, exitPrice: null, booked: 0, v: 5,
         ...(o.why ? { why: { ...o.why, b: +balance.toFixed(2) } } : {}) /* what the chart and the checks said at this moment, for the story of the trade */
       };
       const t = instant ? begin(base, t0) : { ...base, initSL: o.sl, initTP: o.tp, initRisk: Math.abs(entry - o.sl), realizedPnl: 0, status: 'WAITING', pnl: 0, expires: o.expires || t0 + DAY, seen: Math.ceil(t0 / MIN) * MIN, ...((o.mode || 'MANUAL') === 'MANUAL' && (o.stay || s * (o.price - o.tp) >= 0) ? { stay: true } : {}) }; /* stay: the price has to come through the target to reach the entry, or it is your own idea. Then the target coming first ends nothing */
@@ -130,8 +137,7 @@
       if (t.status === 'WAITING') {
         /* the clock comes first: an order whose time is over cannot fill any more, also not at the first price after a weekend */
         const out = (why) => { t.status = 'CANCELLED'; t.closedAt = bar.time; t.note = [t.note, why].filter(Boolean).join('. '); return 'cancel'; }; if (bar.time >= t.expires) return out('Time ran out');
-        /* a candle that only touches the order did not surely fill it: the price has to trade through. A live price at the entry fills */
-        const hit = isTick ? (s > 0 ? bar.low <= t.entry : bar.high >= t.entry) : s > 0 ? bar.low < t.entry : bar.high > t.entry, gone = !t.stay && (s > 0 ? bar.high >= t.tp : bar.low <= t.tp); if (!hit) return gone ? out('Target came first') : null;
+        const hit = s > 0 ? bar.low <= t.entry : bar.high >= t.entry, gone = !t.stay && (s > 0 ? bar.high >= t.tp : bar.low <= t.tp); if (!hit) return gone ? out('Target came first') : null;
         /* a live price that jumped over the entry counts like a candle: is it already beyond the stop, the trade lost its risk and not more */
         Object.assign(t, begin(t, bar.time)); settle(t); const r = Desk.step(t, { open: t.entry, high: s > 0 ? t.entry : bar.high, low: s > 0 ? bar.low : t.entry, close: bar.close, time: bar.time }, set);
         settle(t); if (r.closed) { finish(t); return 'stop'; } t.pnl = Desk.worth(t, bar.close); return 'filled';
@@ -178,7 +184,7 @@
       sync(); const t = list.find((x) => x.id === id); if (!t || !Desk.isOpen(t)) return { error: 'This trade is not open' }; if (behind && behind(idOf(t))) return late(); const s = t.side === 'BULL' ? 1 : -1; if (s * (sl - t.sl) <= 0) return { error: 'A stop can only move towards profit' };
       if (!(price > 0) || now() - (priceAt || 0) > 90e3) return { error: 'No fresh price for this market. Try again in a moment.' }; if (s * (price - sl) <= 0) return { error: 'Not yet. Price must first move past your entry and the fees.' }; moved(t, t.sl, now()); t.sl = sl; save(); return { trade: t }; }
 
-    /* ------------------------------------------------ the study signals of the open chart, followed with demo money. Off at first: they lost a little in our tests */
+    /* ------------------------------------------------ the study signals, of the open chart and of the watch, followed with demo money. Off at first: they lost a little in our tests */
     function autopilot(sig, { market, tf, price, priceAt, pausedMins = 0, story = null }) {
       sync(); if (!rules.autopilot || !rules.signals) return { skip: 'Chart signals are off' }; if (sig.st !== 'ARMED') return { skip: 'The signal is no longer waiting' };
       if (list.some((t) => t.signalId === sig.id)) return { skip: 'Already placed' };
@@ -244,7 +250,7 @@
     /* nothing is cleared before the old account is really put aside. No room for two copies: then it is moved, if it must be without the stories of its trades.
        force: the person has saved it as a file, so it may go */
     function reset(start = START, force = false) {
-      sync(); const mine = me(); let ok = (!list.length && !!read(ASIDE, null)) || keep(ASIDE, mine) || blocked(); /* an empty account never takes the place of the trades that were put aside */
+      sync(); const mine = me(); let ok = keep(ASIDE, mine) || blocked();
       if (!ok) { const raw = localStorage.getItem(K); drop(K); ok = write(ASIDE, mine) || write(ASIDE, { ...mine, list: list.map(({ why, ...t }) => t) }); if (!ok && !force) { try { localStorage.setItem(K, raw); } catch (_) { /* it was there a moment ago */ } return false; } if (!ok) drop(ASIDE); }
       list = []; balance = start; day = null; drop(KD); drop(KF); save(); return true;
     }
@@ -253,10 +259,10 @@
     function undoReset() {
       sync(); const x = read(ASIDE, null), mine = me(); if (!x) return false; const l = Array.isArray(x.list) ? x.list : [], two = [K, ASIDE], was = two.map((k) => localStorage.getItem(k)); two.forEach(drop);
       if ((mine.list.length && !keep(ASIDE, mine)) || !keep(K, l)) { two.forEach(drop); two.forEach((k, i) => { if (was[i] != null) try { localStorage.setItem(k, was[i]); } catch (_) { /* it was there a moment ago */ } }); return false; }
-      list = l; balance = x.balance; tidy(); day = null; drop(KD); if (x.flows && x.flows.length) write(KF, x.flows); else drop(KF); save(); tell('fresh'); return true;
+      list = l; balance = x.balance; tidy(); day = null; drop(KD); apart(); if (x.flows && x.flows.length) write(KF, x.flows); else drop(KF); save(); tell('fresh'); return true;
     }
     const setBalance = (v) => { if (!(v >= 10 && v <= 1e7)) return false; sync(); const b = +(+v).toFixed(2); if (list.length && b !== balance) write(KF, [...flows(), [now(), +(b - balance).toFixed(2)]].slice(-300)); balance = b; day = null; today(); save(); return true; };
-    const setRules = (r) => { rules = { ...rules, ...r }; rules.maxRisk = 2; rules.risk = Math.min(rules.maxRisk, Math.max(0.1, +rules.risk || 1)); write(KR, rules); tell('change'); };
+    const setRules = (r) => { rules = { ...rules, ...r, ...('twoLosses' in r ? { losses: r.twoLosses ? 2 : 0 } : {}) }; rules.maxRisk = 2; rules.risk = Math.min(rules.maxRisk, Math.max(0.1, +rules.risk || 1)); write(KR, rules); tell('change'); };
     function csv(page = null) {
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`, iso = (t) => (t ? new Date(t).toISOString() : ''), num = (v) => (Number.isFinite(v) ? v : '');
       const rows = [['Opened (UTC)', 'Closed (UTC)', 'Market', 'Timeframe', 'Side', 'By', 'Model', 'Entry', 'Stop at start', 'Target 1', 'Target 2', 'Exit', 'Lots', 'Dollars per 1.00 of price', 'Risk $', 'Result $', 'Result R', 'Status', 'Session', 'Rules kept', 'Why', 'Felt', 'How it went', 'Learned', 'Logic', 'Your own words'].map(q).join(',')];
@@ -277,7 +283,7 @@
     make(more = {}) { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^ict_/.test(k)) o[k] = localStorage.getItem(k); } return JSON.stringify({ app: 'Institutional Trading Terminal', made: new Date().toISOString(), data: { ...o, ...more } }, null, 1); },
     restore(text) { let x = null; try { x = JSON.parse(text); } catch (_) { /* not our file */ } const d = x && x.data; if (!d || typeof d !== 'object') throw new Error('This is not a backup file of the terminal'); const keys = Object.keys(d).filter((k) => /^ict_[a-z0-9_]+$/i.test(k) && typeof d[k] === 'string'); if (!keys.length) throw new Error('The backup file is empty');
       /* the terminal never saves page code. A file that holds some comes from somebody else */
-      if (keys.some((k) => /<\/?(script|img|svg|iframe|object|embed|link|style|video|audio|math|form|meta|base|template)\b/i.test(d[k]))) throw new Error('This file holds foreign code. Nothing was changed.');
+      if (keys.some((k) => /<\s*\/?\s*(script|img|svg|iframe|object|embed|link|style|video|audio|math|form|meta|base|template)\b/i.test(d[k]))) throw new Error('This file holds foreign code. Nothing was changed.');
       const mine = []; for (let i = 0; i < localStorage.length; i++) if (/^ict_/.test(localStorage.key(i))) mine.push(localStorage.key(i)); const old = mine.map((k) => [k, localStorage.getItem(k)]);
       try { mine.forEach(drop); for (const k of keys) localStorage.setItem(k, d[k]); } catch (_) { keys.forEach(drop); for (const [k, v] of old) localStorage.setItem(k, v); throw new Error('This browser has no room for the backup. Nothing was changed.'); } return keys.length; }
   };

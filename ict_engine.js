@@ -74,18 +74,18 @@
     openWait: true,      // stand aside 09:30-10:00
     killzoneOnly: true,  // signals only inside killzones
     lunchBlock: true,    // stand aside 11:30-13:30 and 05:00-07:00
-    nfpRule: true,       // jobs report: none on its day and the day before, two days before it only until 11:00
+    nfpRule: true,       // jobs-report week: stop Wednesday 11:00, none Thursday and Friday
     newsGuard: true,     // stand aside around big news
     fourthSilver: false, // extra Silver Bullet hour 15:00-16:00
     cbdr: '14-20',       // or '16-20'
     flout: '15-24',      // or '16-24'
     onePerDay: true,     // one trade per day for students
     minScore: 78,
-    priceHalf: false,    // true = buy only in the cheap half of the move that shifted, sell only in the expensive half
-    needTarget: true,    // no signal without a named price to aim at: an old high or low, an open gap
+    priceHalf: false,    // true = buy only in the cheap half of the range, sell only in the expensive half
+    needTarget: false,   // true = no signal without an old high or low to aim at
     maxFee: 0.25,        // most that spread and fees may eat, as a share of the risk
     partial: 'model12',  // 'model12' = 80% at the first target, '2016' = 25%
-    stopSteps: true      // the 25/50/75 rule of 2017: trim the stop as the trade works. false = the stop stays until the first part is taken
+    stopSteps: true      // 25/50/75 rule: trim the stop as the trade works
   };
   const MAJOR = new Set(['NFP', 'CPI', 'PPI']);
 
@@ -99,18 +99,18 @@
     return kind === 'fx' || p.mins < 1020 || p.mins >= 1080;
   }
 
-  /* Weeks the lessons stay away from: Christmas week, January, and an easy start until the middle of February.
+  /* Weeks the lessons stay away from: Christmas week, the first two weeks of January, and an easy start until the middle of February.
      Shown and used by the Autopilot, never scored, so every test result stays what it is. */
   function season(ms) {
     const day = ny(ms).day, d = new Date(day * DAY), y = d.getUTCFullYear(), at = (yy, m, n) => Math.round(Date.UTC(yy, m, n) / DAY), xmas = at(y, 11, 25), mon = xmas - ((xmas + 3) % 7);
     if (day >= mon || day === at(y, 0, 1)) return { id: 'xmas', name: 'Christmas week', until: day >= mon ? at(y + 1, 0, 1) : day };
-    if (day <= at(y, 0, 31)) return { id: 'january', name: 'January', until: at(y, 0, 31) };
+    if (day <= at(y, 0, 14)) return { id: 'january', name: 'First weeks of January', until: at(y, 0, 14) };
     if (day <= at(y, 1, 14)) return { id: 'ease', name: 'Easy start of the year', until: at(y, 1, 14) };
     return null;
   }
 
-  /* Big news: returns why we stand aside, or null. After the jobs report, CPI and PPI half an hour, after every other number a quarter of an hour, medium ones too */
-  function newsGuard(ms, events, set, kind) {
+  /* Big news: returns why we stand aside, or null */
+  function newsGuard(ms, events, set) {
     if (!events || !events.length) return null;
     const p = ny(ms);
     let hit = null;
@@ -122,12 +122,12 @@
       if (set.nfpRule && e.code === 'NFP') {
         if (d === 0) return { id: 'nfp', text: 'Jobs report day: no trading', event: e };
         if (d === 1) return { id: 'nfp', text: 'Day before the jobs report: no new trades', event: e };
-        if (d === 2 && p.mins >= (kind === 'fx' ? 420 : 660)) return { id: 'nfp', text: `Two days before the jobs report: only until ${kind === 'fx' ? '07:00' : '11:00'}`, event: e };
+        if (d === 2 && p.mins >= 660) return { id: 'nfp', text: 'Jobs report week: stop at Wednesday 11:00', event: e };
       }
-      if (!set.newsGuard || (e.impact !== 'HIGH' && e.impact !== 'MED')) continue;
-      if (e.code === 'FOMC' && d === 0 && p.mins >= 630 && p.mins < 885) hit = { id: 'fomc', text: 'Fed day: done at 10:30, again from 14:45', event: e };
-      const after = (ms - e.ts) / MIN, big = MAJOR.has(e.code), before = big ? 120 : 15;
-      if (after >= -before && after < (big ? 30 : 15)) hit = { id: 'news', text: after < 0 ? `${e.title} in ${Math.ceil(-after)} min: hands off` : `${e.title} just came out: hands off`, event: e };
+      if (!set.newsGuard || e.impact !== 'HIGH') continue;
+      if (e.code === 'FOMC' && d === 0 && p.mins >= 720 && p.mins < 885) hit = { id: 'fomc', text: 'Fed decision at 14:00: wait until 14:45', event: e };
+      const after = (ms - e.ts) / MIN, before = MAJOR.has(e.code) ? 120 : 15;
+      if (after >= -before && after <= 15) hit = { id: 'news', text: after < 0 ? `${e.title} in ${Math.ceil(-after)} min: hands off` : `${e.title} just came out: hands off`, event: e };
     }
     return hit;
   }
@@ -141,9 +141,7 @@
     const silver = sbs.find((x) => m >= x.from && m < x.to) || null;
     const open = marketOpen(ms, kind);
     const weekend = p.wd === 6 || (p.wd === 0 && m < 1080) || (p.wd === 5 && m >= 1020);
-    const news = newsGuard(ms, events, settings, kind), today = () => (events || []).filter((e) => nyDay(e.ts) === p.day);
-    /* currencies: London and 07:00 to 10:00. After that only with a big 10:00 number, after noon only on a Fed day */
-    const late = kind === 'fx' && settings.killzoneOnly && ((m >= 600 && m < 690 && !today().some((e) => e.impact === 'HIGH' && nyMins(e.ts) === 600)) || (m >= 810 && m < 960 && !today().some((e) => e.code === 'FOMC')));
+    const news = newsGuard(ms, events, settings);
 
     let block = null;
     if (news && (news.id === 'holiday' || news.id === 'early') && !weekend) block = news;
@@ -153,12 +151,11 @@
     else if (settings.lunchBlock && session.id === 'lunch') block = { id: 'lunch', text: (events || []).some((e) => e.code === 'EARLY' && nyDay(e.ts) === p.day) ? 'New York lunch, then US markets close early at 13:00' : 'New York lunch: stand aside until 13:30' };
     else if (settings.lunchBlock && session.id === 'ldnlunch') block = { id: 'ldnlunch', text: 'London lunch: stand aside until 07:00' };
     else if (settings.openWait && m >= 570 && m < 600) block = { id: 'open', text: 'First 30 minutes: watch until 10:00' };
-    else if (m >= 950 && m < 960) block = { id: 'close', text: 'From 15:50 nothing new' };
-    else if (late) block = { id: 'late', text: m < 690 ? 'Currencies: nothing new after 10:00 without a big 10:00 number' : 'Currencies: nothing new after noon' };
+    else if (m >= 957 && m < 960) block = { id: 'close', text: 'Closing minutes: no new trades' };
     else if (settings.killzoneOnly && session.kind !== 'prime') block = { id: 'quiet', text: session.id === 'asia' ? 'Asian range: mark the high and low, do not chase' : 'Outside the killzones: wait' };
 
     return {
-      ms, ny: p, session, prime: session.kind === 'prime' && !weekend && open && !late, macro, nextMacro, silver, open, weekend, news, block,
+      ms, ny: p, session, prime: session.kind === 'prime' && !weekend && open, macro, nextMacro, silver, open, weekend, news, block,
       label: !open ? 'Closed' : weekend ? 'Weekend' : silver ? 'Silver Bullet hour' : session.name,
       minsLeft: session.to - m
     };
@@ -240,8 +237,8 @@
   function levelsAt(feed, now, set = DEFAULTS) {
     const kind = feed.kind, p = ny(now), D = p.day, m = p.mins;
     const td = tradeDay(now, kind);
-    let pd = null, back = null; const past = [], keep = feed.past || (feed.past = new Map()); /* a finished day never changes, so it is worked out once */
-    for (let k = 1; k <= 8 && past.length < 3; k++) { const q = tradeDayById(td.id - k, kind); let r = keep.get(q.id); if (r === undefined) { r = range(feed, q.from, q.to, now); if (r && r.n < 4) r = null; if (now >= q.to) keep.set(q.id, r); } if (r) { past.push({ ...r, day: q.id }); if (!pd) { pd = r; back = q; } } else if (!back && k === 5) back = q; }
+    let pd = null, back = null;
+    for (let k = 1; k <= 5 && !pd; k++) { back = tradeDayById(td.id - k, kind); const r = range(feed, back.from, back.to, now); if (r && r.n >= 4) pd = r; }
     let start3 = back;
     for (let k = 1, c = 0; k <= 5 && c < 1 && back; k++) { const q = tradeDayById(back.id - k, kind); if (range(feed, q.from, q.from + 6 * HOUR, now)) { start3 = q; c++; } }
 
@@ -250,7 +247,7 @@
     const put = (id, from, to, d = D) => { if (now >= at(from, d)) { const r = range(feed, at(from, d), at(to, d), now); if (r) sess[id] = r; } };
     /* from 20:00 on, the "Asian range" is the new one that is still building */
     put('asia', 1200, 1440, m >= 1200 ? D : D - 1);
-    put('london', 120, 300); put('pre', 420, 540); put('nyam', 510, 690); put('lunch', 690, 810); put('nypm', 810, 960);
+    put('london', 120, 300); put('nyam', 510, 690); put('lunch', 690, 810); put('nypm', 810, 960);
     put('mor', 0, 30); put('or30', 570, 600);
 
     const cb = set.cbdr === '16-20' ? [960, 1200] : [840, 1200], fl = set.flout === '16-24' ? [960, 1440] : [900, 1440];
@@ -265,7 +262,8 @@
     /* opening range gap: yesterday's 16:15 price to today's 09:30 open. Stock indices only. */
     let org = null;
     if (kind === 'index' && opens.o930 && p.wd >= 1 && p.wd <= 5) {
-      let cl = null; for (let k = 1; k <= 5 && !cl; k++) cl = closeBefore(feed, at(975, D - k), now); /* the last 16:15, also after a holiday */
+      const back1 = p.wd === 1 ? 3 : 1;
+      const cl = closeBefore(feed, at(975, D - back1), now);
       if (cl) {
         const a = cl.p, o = opens.o930.p, r = range(feed, opens.o930.t, now, now);
         const top = Math.max(a, o), bottom = Math.min(a, o), span = top - bottom || 1e-9;
@@ -309,8 +307,8 @@
     const dealing = start3 ? range(feed, start3.from, now, now) : null;
 
     return {
-      now, day: D, mins: m, kind, opens, pd, past, pw: pw && { ...pw, eq: (pw.hi + pw.lo) / 2 }, pm, sess, cbdr, flout, org, ndogs, nwogs, adr, ipda, dealing,
-      epoch: `${td.id}:${D}:${[120, 300, 510, 540, 690, 810, 960, 1200].filter((x) => m >= x).length}`
+      now, day: D, mins: m, kind, opens, pd, pw: pw && { ...pw, eq: (pw.hi + pw.lo) / 2 }, pm, sess, cbdr, flout, org, ndogs, nwogs, adr, ipda, dealing,
+      epoch: `${td.id}:${D}:${[120, 300, 510, 690, 810, 960, 1200].filter((x) => m >= x).length}`
     };
   }
 
@@ -352,11 +350,11 @@
   }
 
   /* First presented gap: 1 minute chart, first clear gap after the window opens.
-     The candle that makes the gap, the middle one, is the 09:31 candle or a later one. "Strong" means that the move takes out the last small high or low. */
+     The opening candle itself (09:30) may not be part of it. */
   function firstPresented(m1, day) {
     const out = [];
-    for (const from of [90, 420, 570, 810]) {
-      const a = nyAt(day, from), b = nyAt(day, from + 30);
+    for (const from of [420, 570, 810]) {
+      const a = nyAt(day, from + 1), b = nyAt(day, from + 30);
       let first = null, disp = null;
       for (let i = 2; i < m1.length; i++) {
         const x = m1[i - 2], y = m1[i - 1], z = m1[i];
@@ -370,8 +368,7 @@
         r = n ? r / n : 0;
         const top = s > 0 ? z.low : x.low, bottom = s > 0 ? x.high : z.high;
         if (top - bottom < r * 0.25) continue;
-        let sw = null; for (let k = i - 2; k > Math.max(1, i - 30) && sw == null; k--) { const v = (q) => (s > 0 ? m1[q].high : -m1[q].low); if (v(k) > v(k - 1) && v(k) > v(k + 1)) sw = v(k); }
-        const g = { win: hm(from), t: y.time, s, top, bottom, ce: (top + bottom) / 2, disp: sw != null && Math.max(s > 0 ? y.high : -y.low, s > 0 ? z.high : -z.low) > sw };
+        const g = { win: hm(from), t: y.time, s, top, bottom, ce: (top + bottom) / 2, disp: Math.abs(y.close - y.open) >= r * 1.2 };
         if (!first) first = g;
         if (!disp && g.disp) { disp = g; break; }
       }
@@ -425,8 +422,6 @@
     };
   }
 
-  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], AGED = /^Old |^\d+[- ]day | of \w+day$/;
-
   /* ================================================================== 5. The streaming engine */
 
   const mkSide = (s) => ({ s, o: [], h: [], l: [], c: [], lows: [], highs: [], pools: [], keys: new Set(), raid: null, raids: [], shifts: [], fvgs: [], ifvgs: [], obs: [], brks: [], props: [], rejs: [], susp: [], vis: [], bprs: [], epoch: '' });
@@ -458,20 +453,22 @@
       S.inverted = null;
       if (i < 4) return;
 
-      /* a swing is three candles: a higher low (or lower high) on each side. Known one candle later, never earlier */
-      const j = i - 1;
-      if (l[j] <= l[j - 1] && l[j] < l[i]) {
-        S.lows.push({ i: j, p: l[j] }); if (S.lows.length > 60) S.lows.shift();
+      /* swings are known two candles later, never earlier */
+      const j = i - 2;
+      if (l[j] <= l[j - 1] && l[j] <= l[j - 2] && l[j] < l[j + 1] && l[j] < l[i]) {
+        S.lows.push({ i: j, p: l[j] }); if (S.lows.length > 40) S.lows.shift();
         const tol = a * 0.12, twin = S.pools.find((q) => q.st === 'live' && q.sw && j - q.i > 2 && j - q.i < 80 && Math.abs(q.p - l[j]) <= tol);
         if (twin) { twin.p = Math.min(twin.p, l[j]); twin.name = s > 0 ? 'Equal lows' : 'Equal highs'; twin.w = 3; twin.i2 = j; }
         else S.pools.push({ sw: true, i: j, t: C[j].time, p: l[j], w: 1, name: s > 0 ? 'Short-term low' : 'Short-term high', st: 'live' });
         const body = Math.min(o[j], c[j]);
         if (body - l[j] >= A[j] * 0.5) { S.rejs.push({ t: C[j].time, i: j, top: body, bot: l[j], st: 'open' }); if (S.rejs.length > 8) S.rejs.shift(); }
       }
-      if (h[j] >= h[j - 1] && h[j] > h[i]) { S.highs.push({ i: j, p: h[j] }); if (S.highs.length > 60) S.highs.shift(); const R = S.raid; if (R && R.mss && !R.leg && j > R.x) R.leg = { i: j, hi: h[j] }; }
-      /* an old low (intermediate term) has a higher small low on both sides */
-      const ls = S.lows, y3 = ls.length - 1;
-      if (y3 > 1 && ls[y3].i === j && ls[y3 - 1].p < ls[y3].p && ls[y3 - 1].p < ls[y3 - 2].p) { const q = S.pools.find((x) => x.sw && x.i === ls[y3 - 1].i && x.w === 1); if (q) { q.w = 2; q.name = s > 0 ? 'Old low' : 'Old high'; } }
+      if (h[j] >= h[j - 1] && h[j] >= h[j - 2] && h[j] > h[j + 1] && h[j] > h[i]) { S.highs.push({ i: j, p: h[j] }); if (S.highs.length > 40) S.highs.shift(); }
+      const k = i - 5;
+      if (k >= 5) {
+        const q = S.pools.find((x) => x.sw && x.i === k && x.w === 1);
+        if (q) { let ok = true; for (let z = 1; z <= 5 && ok; z++) if (l[k - z] < l[k] || l[k + z] < l[k]) ok = false; if (ok) { q.w = 2; q.name = s > 0 ? 'Old low' : 'Old high'; } }
+      }
       if (L && L.epoch !== S.epoch) { S.epoch = L.epoch; syncLevels(S, now); }
 
       /* liquidity: a raid pokes through and closes back within 3 candles; otherwise the level is broken and done */
@@ -487,7 +484,7 @@
           else q.pend = { i, ext: l[i], x: i };
         }
       }
-      if (S.pools.length > 110) S.pools = [...S.pools.filter((q) => !q.sw && (q.st === 'live' || i - q.i < 260)).slice(-40), ...S.pools.filter((q) => q.sw && (q.st === 'live' ? i - q.i < 600 : i - (q.i2 ?? q.i) < 260)).slice(-60)];
+      if (S.pools.length > 70) S.pools = S.pools.filter((q) => q.st === 'live' ? i - (q.i ?? i) < 600 : i - (q.i2 ?? q.i ?? 0) < 260).slice(-60);
 
       let r = S.raid;
       if (got) {
@@ -503,10 +500,8 @@
           r.under = c[i] < r.level ? r.under + 1 : 0;
           if (h[i] > r.top) r.top = h[i];
           const big = c[i] - o[i] >= a;
-          /* trading through is enough, no close is needed. Two limits: on the candle of the extreme itself only the close counts, and a wick that ends inside an open gap of the other side is no shift */
-          const thru = (p) => c[i] > p || (i > r.x && h[i] > p && !(S.opp || []).some((f) => f.st === 'open' && h[i] >= -f.top && h[i] <= -f.bot));
-          if (!r.cisd && thru(r.cl)) { r.cisd = { i, p: r.cl, big }; S.shifts.push({ t: b.time, type: 'CISD', p: r.cl, from: C[r.x].time }); }
-          if (!r.mss && r.ml != null && thru(r.ml)) { r.mss = { i, p: r.ml, big }; S.shifts.push({ t: b.time, type: 'MSS', p: r.ml, from: C[r.mi].time }); makeBreaker(S, r, i); }
+          if (!r.cisd && c[i] > r.cl) { r.cisd = { i, p: r.cl, big }; S.shifts.push({ t: b.time, type: 'CISD', p: r.cl, from: C[r.x].time }); }
+          if (!r.mss && r.ml != null && c[i] > r.ml) { r.mss = { i, p: r.ml, big }; S.shifts.push({ t: b.time, type: 'MSS', p: r.ml, from: C[r.mi].time }); makeBreaker(S, r, i); }
           if (S.shifts.length > 24) S.shifts.shift();
           if (r.under >= 3 || i - r.x > 40) S.raid = null;
         }
@@ -518,14 +513,12 @@
         if (l[i] < f.top) { if (!f.in) { f.in = true; f.touch++; } f.deep = Math.max(f.deep, Math.min(1, (f.top - l[i]) / (f.top - f.bot))); } else f.in = false;
         if (c[i] < f.bot) { f.st = 'inv'; f.end = b.time; f.endI = i; (S.inverted = S.inverted || []).push(f); }
       }
-      kill(S.ifvgs, c[i], b.time); for (const q of S.obs) if (q.st === 'open' && c[i] < q.mt) { q.st = 'dead'; q.end = b.time; } /* an order block ends at the first close beyond its middle */ kill(S.brks, c[i], b.time); kill(S.rejs, c[i], b.time); kill(S.susp, c[i], b.time); kill(S.bprs, c[i], b.time);
-      for (const q of S.vis) if (q.st === 'open' && Math.min(o[i], c[i]) <= q.bot && Math.max(o[i], c[i]) >= q.top) { q.st = 'dead'; q.end = b.time; } /* a volume imbalance works from both sides until one body covers it */
+      kill(S.ifvgs, c[i], b.time); kill(S.obs, c[i], b.time); kill(S.brks, c[i], b.time); kill(S.rejs, c[i], b.time); kill(S.susp, c[i], b.time); kill(S.bprs, c[i], b.time); kill(S.vis, c[i], b.time);
       for (const q of S.props) if (q.st === 'open' && c[i] < q.mt) { q.st = 'dead'; q.end = b.time; }
 
       const gap = l[i] - h[i - 2];
       if (gap >= A[i - 1] * 0.15) {
-        const B1 = Math.max(o[i - 2], c[i - 2]), lo2 = Math.min(o[i - 1], c[i - 1]), hi2 = Math.max(o[i - 1], c[i - 1]), lo3 = Math.min(o[i], c[i]);
-        const f = { i, t: C[i - 1].time, top: lo3 > hi2 ? lo3 : l[i], bot: lo2 > B1 ? B1 : h[i - 2], disp: c[i - 1] - o[i - 1] >= A[i - 2], st: 'open', deep: 0, touch: 0, in: false };
+        const f = { i, t: C[i - 1].time, top: l[i], bot: h[i - 2], disp: c[i - 1] - o[i - 1] >= A[i - 2], st: 'open', deep: 0, touch: 0, in: false };
         S.fvgs.push(f); if (S.fvgs.length > 40) S.fvgs.shift();
         if (f.disp) makeOrderBlock(S, i);
         S.born = f;
@@ -539,8 +532,8 @@
       }
       /* volume imbalance and suspension block: gaps between candle bodies */
       const bl = (n) => Math.min(o[n], c[n]), bh = (n) => Math.max(o[n], c[n]);
-      if (bl(i) - bh(y) >= a * 0.05 && l[i] <= h[y]) { S.vis.push({ t: b.time, i, top: bl(i), bot: bh(y), st: 'open' }); if (S.vis.length > 5) S.vis.shift(); }
-      if (bl(y) - bh(y - 1) >= a * 0.04 && bl(i) - bh(y) >= a * 0.04) { S.susp.push({ t: C[y].time, i: y, top: bl(i), bot: bh(y - 1), st: 'open' }); /* from the close of the candle before to the open of the candle after */ if (S.susp.length > 6) S.susp.shift(); }
+      if (bl(i) - bh(y) >= a * 0.05 && l[i] <= h[y]) { S.vis.push({ t: b.time, i, top: bl(i), bot: bh(y), st: 'open' }); if (S.vis.length > 8) S.vis.shift(); }
+      if (bl(y) - bh(y - 1) >= a * 0.04 && bl(i) - bh(y) >= a * 0.04) { S.susp.push({ t: C[y].time, i: y, top: h[y], bot: l[y], st: 'open' }); if (S.susp.length > 6) S.susp.shift(); }
     }
 
     const kill = (list, close, t) => { for (const q of list) if (q.st === 'open' && close < q.bot) { q.st = 'dead'; q.end = t; } };
@@ -550,9 +543,7 @@
       /* change in state of delivery: the opening price of the run of candles that made the raid */
       let q = r.x; if (c[q] >= o[q]) q--;
       let z = q; while (z >= 0 && q - z < 15 && c[z] < o[z]) z--;
-      /* which opening price: the first candle of the run. Only when the last candle is clearly the largest or the smallest one, its own */
-      let hiB = 0, loB = Infinity; for (let k = z + 1; k < q; k++) { hiB = Math.max(hiB, o[k] - c[k]); loB = Math.min(loB, o[k] - c[k]); }
-      const v = z < q ? o[q] - c[q] : 0; r.cl = z >= q ? h[r.x] : q > z + 1 && (v > hiB * 1.15 || v < loB * 0.85) ? o[q] : o[z + 1];
+      r.cl = z < q ? o[z + 1] : h[r.x];
       /* market structure shift: the last short-term high before the raid */
       r.ml = null; r.mi = null;
       for (let n = S.highs.length - 1; n >= 0; n--) if (S.highs[n].i < r.x && S.highs[n].p > c[r.x]) { r.ml = S.highs[n].p; r.mi = S.highs[n].i; break; }
@@ -581,26 +572,18 @@
         const key = `${id}:${r.from}`; if (S.keys.has(key)) return; S.keys.add(key);
         for (const q of S.pools) if (q.key === id && q.st === 'live') q.name = s > 0 ? 'Old low' : 'Old high'; /* the one before has lost its name */
         const p = s > 0 ? r.lo : -r.hi, t = s > 0 ? r.loT : r.hiT;
-        const twin = S.pools.find((q) => q.st === 'live' && !q.sw && Math.abs(q.p - p) <= Math.abs(p) * 1e-7); if (twin) { if (!/^[dp]\d/.test(id) && (AGED.test(twin.name) || w >= twin.w)) { twin.name = name; twin.key = id; } twin.w = Math.max(twin.w, w); return; } /* the same price under two names counts once */
         /* already taken before we could see it? */
         const B = cfg.feed.bars; for (let i = lowerBound(B, r.to); i < B.length && B[i].e < now; i++) if (s > 0 ? B[i].l < p : -B[i].h < p) return;
         S.pools.push({ sw: false, i: C.length - 1, t, p, w, name, st: 'live', key: id });
       };
       const e = s > 0 ? 'low' : 'high';
-      /* the highs and lows of 60, 40 and 20 finished days and of the last three days are the references a day trade starts from and aims at */
-      const far = [60, 40, 20].filter((n) => L.ipda[n]), days = (L.past || []).slice(1), dayName = (r) => `${s > 0 ? 'Low' : 'High'} of ${DAYS[(((r.day + 4) % 7) + 7) % 7]}`;
-      for (const n of far) { const d = L.ipda[n], at = s > 0 ? d.loT : d.hiT; add('d' + n, `${n}-day ${e}`, { ...d, from: at, to: cfg.feed.kind === 'crypto' ? at + DAY : nyAt(Math.round(at / DAY), 1020) }, 4); } for (const r of days) add('p' + r.day, dayName(r), r, 3);
       add('pd', `Yesterday's ${e}`, L.pd, 4); add('pw', `Last week's ${e}`, L.pw, 4);
-      for (const [id, name] of [['asia', 'Asian'], ['london', 'London'], ['pre', 'Pre-market'], ['nyam', 'Morning'], ['lunch', 'Lunch'], ['nypm', 'Afternoon']]) { const r = L.sess[id]; if (r && r.done) add(id, `${name} ${e}`, r, 3); }
-      /* an older level says what it is as of now: the low of 20, 40 or 60 days, the low of a weekday, else simply an old low */
-      const is = (q, r) => Math.abs(q.p - (s > 0 ? r.lo : -r.hi)) <= Math.abs(q.p) * 1e-7;
-      for (const q of S.pools) if (!q.sw && q.st === 'live' && AGED.test(q.name)) { const n = far.find((k) => is(q, L.ipda[k])), r = n ? null : days.find((x) => is(q, x)); q.name = n ? `${n}-day ${e}` : r ? dayName(r) : s > 0 ? 'Old low' : 'Old high'; }
+      for (const [id, name] of [['asia', 'Asian'], ['london', 'London'], ['nyam', 'Morning'], ['lunch', 'Lunch']]) { const r = L.sess[id]; if (r && r.done) add(id, `${name} ${e}`, r, 3); }
     }
 
     /* balanced price range and inversion gaps need both sides, so they are made after both have updated */
     function crossSides(S, O, i) {
-      for (const q of O.ifvgs) if (q.st === 'dead' && q.f && !q.back) { q.back = true; if (S.fvgs.includes(q.f)) Object.assign(q.f, { st: 'open', deep: 0, in: false, end: null, again: true }); } /* closed back through: the gap has its first side again */
-      if (O.inverted) for (const f of O.inverted) { S.ifvgs.push({ t: f.t, i, top: -f.bot, bot: -f.top, st: 'open', deep: 0, inv: C[i].time, f }); if (S.ifvgs.length > 12) S.ifvgs.shift(); }
+      if (O.inverted) for (const f of O.inverted) { S.ifvgs.push({ t: f.t, i, top: -f.bot, bot: -f.top, st: 'open', deep: 0, inv: C[i].time }); if (S.ifvgs.length > 12) S.ifvgs.shift(); }
       if (S.born) for (const f of O.fvgs) {
         if (i - f.i > 20) continue;
         const ft = -f.bot, fb = -f.top, top = Math.min(ft, S.born.top), bot = Math.max(fb, S.born.bot);
@@ -608,12 +591,12 @@
       }
     }
 
-    /* SMT: at the moment of the raid the paired market refuses to make the new extreme too */
+    /* SMT: the paired market refuses to confirm the new extreme */
     function smt(S, i) {
       if (!corr || S.lows.length < 2) return null;
       const b = S.lows[S.lows.length - 1]; let a = null;
       for (let n = S.lows.length - 2; n >= 0; n--) if (b.i - S.lows[n].i >= 5) { a = S.lows[n]; break; }
-      if (!a || i - b.i > 30 || b.i - a.i > 60 || !S.raid || Math.abs(b.i - S.raid.x) > 3) return null;
+      if (!a || i - b.i > 30 || b.i - a.i > 60) return null;
       const g = S.s * (cfg.corr.sign || 1);
       const at = (n) => { let v = Infinity; for (let z = n - 2; z <= n + 2; z++) { const x = C[z] && corr.get(C[z].time); if (x) v = Math.min(v, g > 0 ? x.low : -x.high); } return v; };
       const x = at(a.i), y = at(b.i);
@@ -622,8 +605,6 @@
       return null;
     }
 
-    /* the move after the raid measured on candle bodies: lowest body at the raid, highest body since */
-    function legOf(S, r, i) { let lo = Infinity, hi = -Infinity; for (let k = Math.max(0, r.x - 2); k <= Math.min(i, r.x + 2); k++) lo = Math.min(lo, S.o[k], S.c[k]); const end = r.leg ? Math.min(i, r.leg.i + 1) : i; for (let k = r.x; k <= end; k++) hi = Math.max(hi, S.o[k], S.c[k]); return { lo, hi }; }
     function chop(i) {
       if (i < 40) return false;
       let path = 0; for (let k = i - 19; k <= i; k++) path += Math.abs(C[k].close - C[k - 1].close);
@@ -638,82 +619,73 @@
       let score = 0; const add = (n) => { score += n; return n; };
       const buy = s > 0;
 
-      /* six rules must hold: together 78 points. Price and the helpers only add to that */
       const biasOk = bias.dir === s;
-      say('bias', `Bigger picture (${!cfg.htf ? 'HTF + daily' : cfg.htf.ms === DAY ? 'daily' : `${cfg.htf.label} + daily`})`, biasOk ? true : bias.dir === 0 ? null : false, bias.text, biasOk ? add(18) : 0);
+      say('bias', `Bigger picture (${cfg.htf ? cfg.htf.label : 'HTF'} + daily)`, biasOk ? true : bias.dir === 0 ? null : false, bias.text, biasOk ? add(20) : 0);
 
-      const raidOk = !!r && r.w >= 3;
-      say('raid', buy ? 'Lows were swept' : 'Highs were swept', raidOk, r ? `${r.name}${raidOk ? '' : ': too small, a named old level is needed'}` : 'Not yet', r ? add(raidOk ? 18 : 6) : 0);
+      const raidOk = !!r;
+      say('raid', buy ? 'Lows were swept' : 'Highs were swept', raidOk, raidOk ? r.name : 'Not yet', raidOk ? add(r.w >= 3 ? 22 : r.w === 2 ? 17 : 12) : 0);
 
-      /* the move that breaks the last small high must leave a gap, or it was only another run on stops */
-      const inLeg = (f) => r && r.mss && f.i - 1 > r.x && f.i - 1 <= r.mss.i, sh = !!(r && r.mss && S.fvgs.some(inLeg));
-      say('shift', 'Price shifted back', sh ? true : r && r.cisd && !r.mss ? null : false, sh ? (r.mss.big ? 'Structure shift with a gap, strong candle' : 'Structure shift with a gap') : r && r.mss ? 'Broken, but the move left no gap' : r && r.cisd ? 'Change in delivery (CISD), waiting for the shift' : 'Waiting for a shift', sh ? add(16) : r && (r.mss || r.cisd) ? add(6) : 0);
+      const sh = r && (r.mss || r.cisd);
+      say('shift', 'Price shifted back', !!sh, sh ? (r.mss ? (r.mss.big ? 'Structure shift, strong candle' : 'Structure shift') : 'Change in delivery (CISD)') : 'Waiting for a shift', sh ? add(r.mss ? (r.mss.big ? 18 : 14) : 10) : 0);
 
-      /* entry zone: a gap of the other side that the move closed through, else the first gap of the move. It holds until a candle closes through it */
-      let z = null, uni = null, turned = null;
-      if (sh) for (const f of S.fvgs) if (inLeg(f) && f.st === 'open' && f.top < px) { z = f; break; }
-      if (sh) for (const q of S.ifvgs) if (q.st === 'open' && q.i > r.x && q.i <= r.mss.i + 1 && q.f && q.f.i <= r.x + 1 && q.top < px) { turned = q; break; }
-      if (z && !turned) for (const q of S.brks) if (q.st === 'open' && Math.min(q.top, z.top) > Math.max(q.bot, z.bot)) uni = { top: Math.min(q.top, z.top), bot: Math.max(q.bot, z.bot), t: z.t };
-      if (uni && uni.top >= px) uni = null; /* price is already inside it: then the gap alone counts */
-      const zone = turned || uni || z, entry = zone ? zone.top : null; /* the near edge: a strong move does not come back to the middle */
-      say('zone', 'Fresh entry gap', !!zone, zone ? (turned ? 'Turned gap: closed through, now the entry' : uni ? 'Unicorn: breaker + gap' : z.disp ? 'First gap of the move, strong candle' : 'First gap of the move') : 'No fresh gap', zone ? add(10) : 0);
+      /* entry zone: a fresh gap left by the move away from the raid */
+      let z = null, uni = null;
+      if (r) for (let n = S.fvgs.length - 1; n >= 0; n--) { const f = S.fvgs[n]; if (f.i < r.x) break; if (f.st === 'open' && f.deep < 0.5 && (!z || (f.disp && !z.disp))) z = f; }
+      if (z) for (const q of S.brks) if (q.st === 'open' && Math.min(q.top, z.top) > Math.max(q.bot, z.bot)) uni = { top: Math.min(q.top, z.top), bot: Math.max(q.bot, z.bot) };
+      if (uni && (uni.top + uni.bot) / 2 > px) uni = null; /* price is already through its middle: then the gap alone counts */
+      const zone = uni || z, entry = zone ? (zone.top + zone.bot) / 2 : null;
+      say('zone', 'Fresh entry gap', !!z, z ? (uni ? 'Unicorn: breaker + gap' : z.disp ? 'Gap with a strong candle' : 'Gap') : 'No fresh gap', z ? add(z.disp ? 12 : 8) : 0);
 
-      /* cheap or expensive: the half of the move that shifted, and the opening price of this part of the day */
-      const M = tc.ny.mins, day0 = L && L.opens, op = !day0 ? null : M >= 810 && day0.o1330 ? ['13:30', day0.o1330] : M >= 570 && M < 810 && (kind === 'index' || kind === 'stock') && day0.o930 ? ['09:30', day0.o930] : M >= 510 && M < 570 && day0.o830 ? ['08:30', day0.o830] : day0.midnight ? ['midnight', day0.midnight] : null;
-      const ref = entry ?? px, eq = r ? (r.top + r.ext) / 2 : null, mo = op ? s * op[1].p : null, cheap = eq != null && ref < eq, moOk = mo != null && ref < mo;
-      say('price', buy ? 'Buying low (discount)' : 'Selling high (premium)', eq == null ? null : cheap || moOk ? true : false, eq == null ? 'No move to measure yet' : `${cheap ? 'Cheaper' : 'Dearer'} half of the move${mo != null ? `, ${moOk === buy ? 'below' : 'above'} the ${op[0]} open` : ''}`.replace(/^(Cheaper|Dearer)/, (v) => (buy ? v : v === 'Cheaper' ? 'Dearer' : 'Cheaper')), (cheap ? add(4) : 0) + (moOk ? add(2) : 0));
+      /* cheap or expensive? */
+      const dr = L && L.dealing, ref = entry ?? px, eq = dr ? s * dr.eq : null, mo = L && L.opens.midnight ? s * L.opens.midnight.p : null;
+      const cheap = eq != null && ref < eq, early = tc.ny.mins < 660, moOk = mo != null && early && ref < mo;
+      say('price', buy ? 'Buying low (discount)' : 'Selling high (premium)', cheap ? true : eq == null ? null : false, eq == null ? 'Range unknown' : `${cheap ? (buy ? 'Discount' : 'Premium') : (buy ? 'Premium' : 'Discount')}${mo != null && early ? `, ${cheap === moOk ? 'and' : 'but'} ${moOk === buy ? 'below' : 'above'} the midnight open` : ''}`, (cheap ? add(8) : 0) + (moOk ? add(4) : 0));
 
-      /* currencies: a wide Asian range has often used up what London could move. The lessons then skip London, here it costs ten points */
-      const wideAsia = !!(kind === 'fx' && L && L.adr && L.sess.asia && L.sess.asia.done && tc.session.id === 'london' && L.sess.asia.hi - L.sess.asia.lo > L.adr.v * 0.4);
+      /* a wide Asian range has often used up what London could move. The lessons then skip London, here it costs ten points */
+      const wideAsia = !!(L && L.adr && L.sess.asia && L.sess.asia.done && tc.session.id === 'london' && L.sess.asia.hi - L.sess.asia.lo > L.adr.v * 0.5);
       const timeOk = !tc.block;
-      say('time', 'Right time of day', timeOk ? (tc.prime ? true : null) : false, tc.block ? tc.block.text : `${tc.label}${wideAsia ? ', but Asia already moved a lot: 10 points off' : ''}`, (timeOk ? (tc.prime ? add(8) : 0) : 0) - (wideAsia ? 10 : 0));
+      say('time', 'Right time of day', timeOk ? (tc.prime ? true : null) : false, tc.block ? tc.block.text : `${tc.label}${wideAsia ? ', but Asia already moved a lot: 10 points off' : ''}`, (timeOk ? (tc.prime ? add(4) : 0) + (tc.silver || tc.macro ? add(2) : 0) : 0) - (wideAsia ? 10 : 0));
 
-      let stop = null, risk = null, tp1 = null, tp2 = null, costR = 0, aim = null, road = null, wall = false;
+      let stop = null, risk = null, tp1 = null, tp2 = null, clean = true, costR = 0, aim = null, road = null;
       if (entry != null) {
         const floor = Math.max(a * 0.6, Math.abs(entry) * 0.0004);
-        stop = Math.min(r.ext - a * 0.05, entry - floor); risk = entry - stop; costR = (cost * Math.abs(entry)) / risk;
-        /* the road: named prices ahead. Old highs, open gaps of the other side, the middle of the opening gap and of the week gap */
-        const T = []; for (const q of O.pools) if (q.st === 'live') T.push({ p: -q.p, name: q.name, w: q.w });
-        for (const f of O.fvgs) if (f.st === 'open' && i - f.i <= 300) { const p = -f.top; T.push({ p, name: 'Open gap', w: 2 }); if (p > Math.max(entry, px) && p < entry + risk) wall = true; }
-        if (L && L.org && L.org.fill < 0.5) T.push({ p: s * L.org.ce, name: 'Middle of the opening gap', w: 3 }); if (L) for (const g of L.nwogs.slice(-2)) T.push({ p: s * g.ce, name: 'Middle of the week gap', w: 3 });
-        T.sort((q, v) => q.p - v.p); aim = T.find((q) => q.w >= 2 && q.p > px && q.p >= entry + 2 * risk && q.p <= entry + 8 * risk) || null; S.draw = aim;
-        tp2 = aim ? aim.p : entry + 3 * risk; const near = T.find((q) => q.p > px && q.p >= entry + risk && q.p <= tp2 - 0.4 * risk); tp1 = near ? near.p : aim && tp2 < entry + 2.4 * risk ? tp2 : entry + 2 * risk;
+        stop = Math.min(r.ext - a * 0.15, entry - floor); risk = entry - stop;
+        costR = (cost * Math.abs(entry)) / risk; tp1 = entry + 2 * risk;
+        for (const f of O.fvgs) { if (f.st !== 'open' || f.deep >= 0.5 || i - f.i > 80) continue; const lo = -f.top; if (lo > Math.max(entry, px) && lo < entry + risk) { clean = false; break; } }
+        let best = null; for (const q of O.pools) if (q.st === 'live' && q.w >= 2) { const p = -q.p; if (p >= entry + 2.5 * risk && p <= entry + 8 * risk && (best == null || p < best.p)) best = { p, name: q.name }; }
+        tp2 = best ? best.p : entry + 3 * risk; S.draw = aim = best;
         /* high or low resistance run: how many old highs and lows stand between the entry and the first target. Shown, never scored: it made no difference in the tests */
-        let k = 0; for (const Q of [S.highs, S.lows]) for (const q of Q) if (q.i > i - 160 && q.p > entry && q.p < tp1) k++; road = { n: k, kind: k <= 5 ? 'low' : k >= 16 ? 'high' : 'mid', near: near ? near.name : null, wall };
+        let k = 0; for (const Q of [S.highs, S.lows]) for (const q of Q) if (q.i > i - 160 && q.p > entry && q.p < tp1) k++; road = { n: k, kind: k <= 3 ? 'low' : k >= 10 ? 'high' : 'mid' };
       }
-      const clean = !!aim;
-      say('path', 'A clear target ahead', entry == null ? null : clean, entry == null ? '–' : clean ? `${aim.name}, ${((aim.p - entry) / risk).toFixed(1)} times the risk away${wall ? '. A gap on the way can slow price down' : ''}` : 'No old high, low or open gap at twice the risk or more', clean ? add(8) : 0);
+      say('path', 'Clear road to the target', entry == null ? null : clean, entry == null ? '–' : `${clean ? 'No' : 'An'} opposite gap in the way. ${road.n ? `${road.n} old high${road.n > 1 ? 's' : ''} or low${road.n > 1 ? 's' : ''} to pass` : 'No old high or low to pass'}${road.kind === 'mid' ? '' : `: ${road.kind} resistance`}`, clean ? 0 : -12);
 
       /* helpers: small bonuses only */
       let bonus = 0; const notes = [];
-      if (tc.silver || tc.macro) { bonus += 2; notes.push(tc.silver ? 'Silver Bullet hour' : 'macro time'); }
-      if (uni) { bonus += 4; notes.push('unicorn'); }
-      if (turned) notes.push('turned gap');
+      if (uni) { bonus += 6; notes.push('unicorn'); }
       if (z && z.bpr) { bonus += 2; notes.push('balanced range'); }
-      const lg = r ? legOf(S, r, i) : null; if (entry != null && lg && lg.hi > lg.lo) { const ret = (lg.hi - entry) / (lg.hi - lg.lo); if (ret >= 0.62 && ret <= 0.79) { bonus += 4; notes.push('OTE'); } }
-      if (entry != null && S.obs.some((q) => q.st === 'open' && entry >= q.mt && entry <= q.top + a * 0.2)) { bonus += 3; notes.push('order block'); }
-      const fp = zone && cfg.first && cfg.first.find((g) => g.s === s && g.t + 2 * MIN <= now && Math.min(s > 0 ? g.top : -g.bottom, zone.top) > Math.max(s > 0 ? g.bottom : -g.top, zone.bot));
+      if (entry != null && r.top > r.ext) { const ret = (r.top - entry) / (r.top - r.ext); if (ret >= 0.62 && ret <= 0.79) { bonus += 4; notes.push('OTE'); } }
+      if (entry != null && S.obs.some((q) => q.st === 'open' && entry >= q.bot && entry <= q.top + a * 0.2)) { bonus += 3; notes.push('order block'); }
+      const fp = zone && cfg.first && cfg.first.find((g) => g.s === s && g.t + 3 * MIN <= now && Math.min(s > 0 ? g.top : -g.bottom, zone.top) > Math.max(s > 0 ? g.bottom : -g.top, zone.bot));
       if (fp) { bonus += 5; notes.push('first presented gap'); }
       const sm = smt(S, i); if (sm) { notes.push(`SMT with ${sm.name}`); add(5); }
-      add(Math.min(9, bonus));
-      say('extra', 'Extra confluence', notes.length ? true : null, notes.length ? notes.join(', ') : 'None', Math.min(9, bonus) + (sm ? 5 : 0));
+      add(Math.min(10, bonus));
+      say('extra', 'Extra confluence', notes.length ? true : null, notes.length ? notes.join(', ') : 'None', Math.min(10, bonus) + (sm ? 5 : 0));
 
-      /* both sides can be argued: the other side has its own sweep of a named level and its own shift. Then there is no trade */
-      const both = !!(O.raid && O.raid.w >= 3 && O.raid.mss && raidOk && sh);
       const isChop = chop(i);
-      if (isChop || both) score -= 36;
+      if (!clean) score -= 12;
+      if (isChop) score -= 36;
       if (wideAsia) score -= 10;
       const held = !biasOk && score > 55 ? 'bias' : !timeOk && score > 60 ? 'time' : score > 98 ? 'top' : ''; /* what holds the score down, for the words beside it */
       if (!timeOk) score = Math.min(score, 60);
       if (!biasOk) score = Math.min(score, 55);
       score = Math.max(0, Math.min(98, Math.round(score)));
-      const costOk = costR <= set.maxFee, sizeOk = risk == null || risk <= a * 6, halfOk = !set.priceHalf || cheap, aimOk = !set.needTarget || !!aim, gone = tp1 != null && px >= tp1;
-      const ready = !!(biasOk && raidOk && sh && zone && timeOk && !isChop && !both && costOk && sizeOk && halfOk && aimOk && !gone && !r.used && score >= set.minScore);
+      const costOk = costR <= set.maxFee, sizeOk = risk == null || risk <= a * 6, halfOk = !set.priceHalf || cheap, aimOk = !set.needTarget || !!aim;
+      const ready = !!(biasOk && raidOk && sh && z && clean && timeOk && !isChop && costOk && sizeOk && halfOk && aimOk && !r.used && score >= set.minScore);
       let why = null;
-      if (!ready) why = tc.block ? tc.block.text : bias.dir === 0 ? 'No clear bigger direction' : !biasOk ? 'Against the bigger direction' : !raidOk ? (buy ? 'Waiting for a sweep of lows' : 'Waiting for a sweep of highs') : !sh ? (r.mss ? 'Broken without a gap: no real shift' : 'Swept. Waiting for a shift with a gap') : !zone ? (S.fvgs.some((f) => inLeg(f) && f.st === 'open') ? 'Shifted. Waiting for price to leave the gap' : 'Shifted, but the gap of the move is used up') : both ? 'Both sides can be argued: no trade' : isChop ? 'Seek and destroy: both sides are being raided' : !clean ? 'No old high or low in reach to aim at' : !costOk ? `Fees would eat ${Math.round(costR * 100)}% of the risk` : !sizeOk ? 'Stop would be too wide' : !halfOk ? `Price is in the ${buy ? 'expensive' : 'cheap'} half of the move` : !aimOk ? 'No old high or low in reach to aim at' : gone ? 'Price is already at the first target: too late' : r.used ? 'This sweep was already used' : 'Not enough points yet';
+      if (!ready) why = tc.block ? tc.block.text : bias.dir === 0 ? 'No clear bigger direction' : !biasOk ? 'Against the bigger direction' : !raidOk ? (buy ? 'Waiting for a sweep of lows' : 'Waiting for a sweep of highs') : !sh ? 'Swept. Waiting for a shift' : !z ? 'Shifted. Waiting for a fresh gap' : isChop ? 'Seek and destroy: both sides are being raided' : !clean ? 'Opposite gap blocks the way' : !costOk ? `Fees would eat ${Math.round(costR * 100)}% of the risk` : !sizeOk ? 'Stop would be too wide' : !halfOk ? `Price is in the ${buy ? 'expensive' : 'cheap'} half of the range` : !aimOk ? 'No old high or low in reach to aim at' : r.used ? 'This sweep was already used' : 'Not enough points yet';
       let model = 'Sweep + shift';
-      if (uni) model = 'Unicorn'; else if (fp) model = 'First presented gap'; else if (tc.silver) model = 'Silver Bullet'; else if (turned) model = 'Turned gap'; else if (r && day0 && ((kind === 'index' || kind === 'stock') ? M >= 570 && M < 660 && day0.o930 && r.ext < s * day0.o930.p && C[r.x].time >= day0.o930.t : M >= 0 && M < 420 && day0.midnight && r.ext < s * day0.midnight.p && C[r.x].time >= day0.midnight.t)) model = 'Judas swing';
-      return { s, side: buy ? 'BULL' : 'BEAR', score, need: set.minScore, held, parts, ready, why, model, entry, stop, risk, tp1, tp2, costR, notes, smt: sm, chop: isChop, both, zone, raid: r, draw: S.draw, road };
+      if (uni) model = 'Unicorn'; else if (fp) model = 'First presented gap'; else if (tc.silver) model = 'Silver Bullet'; else if (r && r.w >= 3 && (tc.session.id === 'london' || (tc.ny.mins >= 510 && tc.ny.mins < 630))) model = 'Judas swing';
+      return { s, side: buy ? 'BULL' : 'BEAR', score, need: set.minScore, held, parts, ready, why, model, entry, stop, risk, tp1, tp2, costR, notes, smt: sm, chop: isChop, zone, raid: r, draw: S.draw, road };
     }
 
     /* ---- one closed candle ---- */
@@ -725,29 +697,29 @@
       if (cfg.feed) L = levelsAt(cfg.feed, now, set);
       update(P, i, now); update(N, i, now);
       if (i < 4) return null;
-      crossSides(P, N, i); crossSides(N, P, i); P.opp = N.fvgs; N.opp = P.fvgs;
+      crossSides(P, N, i); crossSides(N, P, i);
       tc = timeContext(now, { kind, settings: set, events: cfg.events });
       const x = htf ? htf.at(now) : { dir: 0, ready: false }, y = dly ? dly.at(now) : { dir: 0, ready: false };
-      const dir = x.dir && y.dir && x.dir !== y.dir ? 0 : x.dir; /* the bigger chart shows the side, the day chart must not say the opposite */
+      const dir = x.dir && y.dir && x.dir !== y.dir ? 0 : x.dir;
       const word = (q) => (!q.ready ? 'loading' : q.dir > 0 ? 'up' : q.dir < 0 ? 'down' : 'sideways');
-      bias = { dir, htf: x, daily: y, text: cfg.htf && cfg.htf.ms === DAY ? `Daily ${word(x)}` : `${cfg.htf ? cfg.htf.label : 'HTF'} ${word(x)}, daily ${word(y)}` };
+      bias = { dir, htf: x, daily: y, text: `${cfg.htf ? cfg.htf.label : 'HTF'} ${word(x)}, daily ${word(y)}` };
 
       let event = null;
       if (active) event = follow(b, now);
       evs = { 1: judge(P, N, i, now), '-1': judge(N, P, i, now) };
       if (!cfg.quiet && !active && i >= 60 && now >= coolUntil) {
-        const e = evs[1].ready && evs[-1].ready ? null : evs[1].ready ? evs[1] : evs[-1].ready ? evs[-1] : null;
+        const e = evs[1].ready && (!evs[-1].ready || evs[1].score >= evs[-1].score) ? evs[1] : evs[-1].ready ? evs[-1] : null;
         if (e && !(set.onePerDay && fills.get(tc.ny.day))) event = arm(e, i, now);
       }
       return event;
     }
 
     function arm(e, i, now) {
-      const s = e.s, R = e.raid, m = tc.ny.mins, stop = m < 300 ? 300 : m < 690 ? 690 : m < 960 ? 960 : 0; /* a waiting order of the morning is pulled at 11:30, nothing works into the lunch */
+      const s = e.s, R = e.raid;
       active = {
         id: `${cfg.id || ''}|${now}|${e.side}`, time: now, barTime: C[i].time, side: e.side, model: e.model, score: e.score, grade: e.score >= 88 ? 'A+' : 'A',
         entry: s * e.entry, sl: s * e.stop, tp1: s * e.tp1, tp2: s * e.tp2, risk: e.risk, costR: e.costR, notes: e.notes, raid: e.raid.name, draw: e.draw ? e.draw.name : null,
-        session: tc.label, expires: stop && kind !== 'crypto' ? Math.max(now + tfMs, Math.min(now + hold, nyAt(tc.ny.day, stop))) : now + hold, st: 'ARMED', r: null, miss: e.parts.filter((x) => x.id !== 'extra' && x.ok !== true).map((x) => x.id),
+        session: tc.label, expires: now + hold, st: 'ARMED', r: null, miss: e.parts.filter((x) => x.id !== 'extra' && x.ok !== true).map((x) => x.id),
         /* the rules as they stood at this moment. The setup check and the story show these, not the rules of a later candle */
         rules: { need: e.need, held: e.held, parts: e.parts.map(({ id, name, ok, detail, pts }) => ({ id, name, ok, detail, pts })), raid: { name: R.name, from: R.from, p: s * R.ext, t: C[R.x].time }, zone: e.zone ? { top: e.zone.top, bot: e.zone.bot, t: e.zone.t } : null }
       };
@@ -782,10 +754,9 @@
       const focus = active ? (active.side === 'BULL' ? 1 : -1) : bias.dir || (evs[1].score >= evs[-1].score ? 1 : -1), ev = evs[focus], S = focus > 0 ? P : N, r = S.raid;
       let ote = null, sd = null;
       if (r && r.top - r.ext > A[n - 1]) {
-        const g = legOf(S, r, n - 1), w = g.hi - g.lo, f = (k) => S.s * (g.hi - k * w);
-        if (r.mss && w > 0) ote = { s: S.s, a: f(0.62), mid: f(0.705), b: f(0.79), t: C[r.x].time };
-        /* the first leg after the raid is over when a small high stands. From then on it does not move any more */
-        if (r.leg) sd = { s: S.s, t: C[r.x].time, list: project(S.s > 0 ? r.leg.hi : -r.ext, S.s > 0 ? r.ext : -r.leg.hi, S.s) };
+        const w = r.top - r.ext, f = (k) => S.s * (r.top - k * w);
+        ote = { s: S.s, a: f(0.62), mid: f(0.705), b: f(0.79), t: C[r.x].time };
+        sd = { s: S.s, t: C[r.x].time, list: project(S.s > 0 ? r.top : -r.ext, S.s > 0 ? r.ext : -r.top, S.s) };
       }
       const pools = [];
       for (const X of [P, N]) for (const q of X.pools) if (q.st === 'live' && (q.w >= 2 || n - q.i < 60)) pools.push({ s: X.s, p: X.s * q.p, t: q.t, w: q.w, name: q.name });
@@ -809,15 +780,14 @@
     const closed = () => { g.st = 'DONE'; g.endedAt = now; g.r = g.trade.pnl; g.out = g.trade.status; return 'closed'; };
     if (g.st === 'ARMED') {
       if (b.time >= g.expires) return over('EXPIRED'); /* it ran out while the market was closed */
-      /* a touch is not a fill: price must trade through the order */
-      const hit = s > 0 ? b.low < g.entry : b.high > g.entry, gone = s > 0 ? b.high >= g.tp1 : b.low <= g.tp1;
+      const hit = s > 0 ? b.low <= g.entry : b.high >= g.entry, gone = s > 0 ? b.high >= g.tp1 : b.low <= g.tp1;
       if (!hit) return gone ? over('MISSED') : now >= g.expires ? over('EXPIRED') : null;
       g.st = 'FILLED'; g.filledAt = b.time;
-      g.trade = Desk.make({ side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, qty: 1 / g.risk, cost, openedAt: b.time, ...(g.own ? { own: g.own } : {}) });
+      g.trade = Desk.make({ side: g.side, entry: g.entry, sl: g.sl, tp: g.tp1, tp2: g.tp2, qty: 1 / g.risk, cost, openedAt: b.time });
       /* same candle: only a stop can count, never a profit */
-      return Desk.step(g.trade, { open: g.entry, high: s > 0 ? g.entry : b.high, low: s > 0 ? b.low : g.entry, close: b.close, time: b.time, end: now }, set).closed ? closed() : 'filled';
+      return Desk.step(g.trade, { open: g.entry, high: s > 0 ? g.entry : b.high, low: s > 0 ? b.low : g.entry, close: b.close, time: b.time }, set).closed ? closed() : 'filled';
     }
-    const ev = Desk.step(g.trade, g.own ? { open: b.open, high: b.high, low: b.low, close: b.close, time: b.time, end: now } : b, set);
+    const ev = Desk.step(g.trade, b, set);
     return ev.closed ? closed() : ev.list.length ? 'update' : null;
   }
 
@@ -831,9 +801,7 @@
 
   /* ================================================================== 6. Trade manager
      One set of code runs demo trades, practice trades, engine signals and long tests.
-     If one candle touches both the stop and a target, the stop counts.
-     own: a trade can bring its own rule, { share, hold, out }: the part that is taken at the target, whether the stop stays where it is,
-     and the moment at which everything that is left is closed at the price of that moment. Then the settings for partials and stop steps do not count. */
+     If one candle touches both the stop and a target, the stop counts. */
   const Desk = {
     isOpen: (t) => /^(OPEN|RUN)/.test(t.status || ''),
     /* a trade must have the stop on the losing side and the targets on the winning side */

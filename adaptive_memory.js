@@ -55,7 +55,6 @@
     if (s.includes('1ST') || s.includes('FIRST')) return 'FIRST_FVG';
     if (s.includes('UNICORN')) return 'UNICORN';
     if (s.includes('JUDAS')) return 'JUDAS';
-    if (s.includes('TURNED')) return 'TURNED_GAP';
     if (s.includes('SWEEP + SHIFT')) return 'SWEEP_SHIFT';
     if (s.includes('SILVER')) return 'SILVER_BULLET';
     if (s.includes('IFVG') || s.includes('INVERSION')) return 'IFVG';
@@ -66,7 +65,7 @@
   }
 
   /* the saved short names in plain words */
-  const WORDS = { LONDON_OPEN: 'London killzone', SILVER_BULLET: 'Silver Bullet', NY_AM: 'New York morning', NY_PM: 'New York afternoon', ASIAN: 'Asian range', MACRO: 'Macro', OTHER: 'Other hours', FIRST_FVG: 'First presented gap', UNICORN: 'Unicorn', JUDAS: 'Judas swing', SWEEP_SHIFT: 'Sweep + shift', IFVG: 'Inversion gap', TURNED_GAP: 'Turned gap', BREAKER: 'Breaker', ORDER_BLOCK: 'Order block', FVG: 'Fair value gap', PURE_ICT: 'Other setup' };
+  const WORDS = { LONDON_OPEN: 'London killzone', SILVER_BULLET: 'Silver Bullet', NY_AM: 'New York morning', NY_PM: 'New York afternoon', ASIAN: 'Asian range', MACRO: 'Macro', OTHER: 'Other hours', FIRST_FVG: 'First presented gap', UNICORN: 'Unicorn', JUDAS: 'Judas swing', SWEEP_SHIFT: 'Sweep + shift', IFVG: 'Inversion gap', BREAKER: 'Breaker', ORDER_BLOCK: 'Order block', FVG: 'Fair value gap', PURE_ICT: 'Other setup' };
   const words = (k) => WORDS[k] || String(k || '').replace(/[^A-Za-z0-9 _/-]/g, '').replace(/_/g, ' ').toLowerCase();
 
   function makeKey(symbol, session, model, side) {
